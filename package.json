@@ -1,13 +1,13 @@
 {
   "name": "w-leaflet-vue",
-  "version": "1.1.51",
+  "version": "1.1.52",
   "main": "dist/w-leaflet-vue.umd.js",
   "dependencies": {
     "leaflet": "^1.9.4",
     "vue2-leaflet": "^2.7.1",
-    "w-component-vue": "^2.5.78",
-    "w-gis": "^1.1.50",
-    "wsemi": "^1.9.83"
+    "w-component-vue": "^2.5.79",
+    "w-gis": "^1.1.51",
+    "wsemi": "^1.9.84"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -23,7 +23,7 @@
     "vue": "^2.7.16",
     "w-jsonview-tree": "^1.0.48",
     "w-package-tools": "^1.1.32",
-    "w-package-tools-e2e": "^1.0.60"
+    "w-package-tools-e2e": "^1.0.61"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
