@@ -9,7 +9,6 @@ import extractHtml from 'w-package-tools/src/extractHtml.mjs'
 
 let fdSrc = './src/'
 let fdTestHtml = './test-html/'
-let fdTestSrc = './test-action/'
 
 
 function writeHtml(v) {
@@ -112,10 +111,8 @@ function writeHtml(v) {
         mounted: v.mounted,
         computed: v.computed,
         methods: v.methods,
-        action: v.action,
         procHtml,
         fpHtml: `${fdTestHtml}${v.fn}.html`,
-        fpAction: `${fdTestSrc}${v.fn}.action.json`,
     }
 
     //extractHtml
@@ -139,7 +136,7 @@ function extractApp(fn) {
     // fs.writeFileSync(fdSrc + fn, hh, 'utf8')
 
     //parseVueCode
-    let { tmp, mounted, data, computed, methods, action } = parseVueCode(hh)
+    let { tmp, mounted, data, computed, methods } = parseVueCode(hh)
 
     //writeHtml
     writeHtml({
@@ -150,7 +147,6 @@ function extractApp(fn) {
         data,
         computed,
         methods,
-        action,
     })
 
 }
@@ -161,7 +157,6 @@ function main() {
 
     //cleanFolder
     cleanFolder(fdTestHtml)
-    //cleanFolder(fdTestSrc)
 
     //getFiles
     let ltfs = getFiles(fdSrc)
