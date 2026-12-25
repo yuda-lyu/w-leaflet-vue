@@ -1,13 +1,21 @@
 # 狀態
 
 - Vue 2 地圖元件 `src/components/WLeafletVue.vue`(Leaflet 1.9、vue2-leaflet 2.7):底圖、點、線、面、等值線、影像等圖層與面板.
-- 測試:
+- 底圖:
+  - 內建清單 `src/js/defBaseMaps.mjs`:OpenFreeMap 向量底圖五種(預設淺灰)、OpenStreetMap、OpenTopoMap,皆免金鑰.規則帳本 `rulebook_basemap.md` B1～B12.
+  - 型別三種:圖磚(未給 `type`)、`wms`、`style`(向量,`src/js/vectorLayer.mjs`).另有內部模組 `src/js/baseMapSetting.mjs`(`attribution`、`maxzoom` 正規化與重建之鍵)、`src/js/baseMapRetry.mjs`(失敗後再試之節奏、下載之時限、繪圖內容遺失期間之暫停、曾失敗而須越過快取之網址).
+  - 向量底圖之引擎與 worker 皆由 `w-maplibregl-vue/src/js/maplibreWorker.mjs` 匯入,本套件不宣告 `maplibre-gl`.
+- 測試(以 `npm test` 執行):
+  - `test/unit-defBaseMaps.test.mjs`、`test/unit-baseMapSetting.test.mjs`、`test/unit-baseMapRetry.test.mjs`、`test/e2e-basemaps.test.mjs`:底圖,對應規則帳本 B1～B12.`e2e-` 者以無頭瀏覽器執行,產物由測試自建於 `test/_tmp`(約 0.5～4 分鐘),不外連,全檔約 7～27 分鐘(依機器負載);驗瀏覽器快取之案(BM14)用本機 http 伺服器,其餘以 `route` 供應.
+  - `test/unit-zoom.test.mjs`:層級正規化(`src/js/normalizeZoom.mjs`)與地圖層級範圍接線,對應 Z1～Z3.縮放行為(滾輪、按鈕、鍵盤、雙指、外部改 `opt.zoom`)由 `test/e2e-basemaps.test.mjs` 之 BM17、BM17b 驗,對應 Z1～Z4;到達 1 或 18 後再縮放者無自動回歸.
   - `test/all.test.mjs` 只有佔位案.
-  - `test/unit-zoom.test.mjs`(24 條):層級正規化(`src/js/normalizeZoom.mjs`)與地圖層級範圍接線,對應規則帳本 Z1～Z3.以 `npm test` 執行.
-  - 無行為層(真瀏覽器)之自動回歸測試;縮放行為以真瀏覽器手動探測驗證,探測腳本未保留於 repo.
+  - 點、線、面、等值線、影像圖層與各面板無自動回歸測試.
 - 層級(zoom):
   - 可用範圍 1～18,唯一出處為 `src/js/normalizeZoom.mjs` 之 `zoomRange`;同一份範圍同時給地圖(`l-map` 之 `min-zoom`、`max-zoom`)與 `changeOpt` 之正規化.使用者縮放(按鈕、滾輪)到達 1 或 18 即停止,縮放按鈕呈 disabled,不被拉回.
-  - `opt.zoom`、`opt.center` 由地圖事件寫回(`updateZoom`、`updateCenter`),寫回行為未變;`opt.zoom` 非正整數取預設 7,超出範圍夾至邊界.
+  - `opt.zoom`、`opt.center` 由地圖事件寫回(`updateZoom`、`updateCenter`),雙指縮放途中地圖為非整數層級時兩者皆不寫回,結束後才寫回(Z4);`opt.zoom` 非正整數取預設 7,超出範圍夾至邊界.
 - 已知缺口:
-  - 未防護之同家族入口(讀碼推論,未實測):外部以 `getMapObject()` 取得地圖後改成可達非正整數層級(如 `zoomSnap` 設小數、`setMinZoom(0)`),`updateZoom` 仍會原樣寫回 `opt.zoom`,再被正規化拉回.不在已修範圍.
-- 最近一次驗證:`package.json` 版本 1.1.15 之工作樹(未發布);`npm test` 全綠,縮放行為以真瀏覽器驗證(下限停 1、上限停 18、無彈回).
+  - 外部以 `getMapObject()` 取得地圖後改成可停在非正整數層級者(如 `zoomSnap` 設小數、`setMinZoom(0)`),停在該類層級期間 `opt.zoom`、`opt.center` 不隨之更新(讀碼推論,未實測).
+  - 連續快速更換整個 `opt` 時,新值之 `zoom` 不一定生效.
+  - `baseMaps` 給空陣列或非陣列時沿用原行為,尚未定案.
+  - `src/components/SelectLayers.vue` 無人引用.
+- 最近一次驗證:2026-12-26,`npm test` 145 passing、0 failing(含真瀏覽器之底圖測試 88 案);依賴 w-maplibregl-vue 1.0.146、w-component-vue 2.5.121、wsemi 1.9.127.

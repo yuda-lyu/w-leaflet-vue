@@ -1,53 +1,87 @@
+//預設底圖清單(規則帳本B1): 只收免金鑰且條款允許之服務, 需權杖者由使用端於opt.panelBaseMaps.baseMaps自給; 恰一筆visible為true; 網址一律以https://開頭
+//圖磚型須給attribution(來源標示)與maxzoom(服務之最大圖磚層級), 向量型(type為'style')沿用服務自帶之來源標示
 let defBaseMaps = [
     {
-        name: 'Mapbox',
-        //api.mapbox.com/v4/mapbox.satellite
-        //api.mapbox.com/v4/mapbox.mapbox-streets-v8
-        //api.mapbox.com/v4/mapbox.terrain-rgb
-        //api.mapbox.com/v4/mapbox.mapbox-traffic-v1
-        url: '//api.mapbox.com/v4/mapbox.satellite/{z}/{x}/{y}.png?access_token=pk.eyJ1Ijoic2VtaXNwaGVyZSIsImEiOiJja2s1anBrZzMwN3NkMndsOGt6MHo5ajI5In0._vUKnQ57n7UcWsWgOPIEgQ',
-        colorShade: 'dark',
+        name: 'OpenFreeMap(淺灰)',
+        type: 'style',
+        url: 'https://tiles.openfreemap.org/styles/positron',
+        colorShade: 'light',
         opacity: 1,
         visible: true,
     },
     {
-        name: 'OpenStreetMap',
-        // url: '//{s}.tile.osm.org/{z}/{x}/{y}.png', //同樣位址
-        url: '//{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        name: 'OpenFreeMap(明亮)',
+        type: 'style',
+        url: 'https://tiles.openfreemap.org/styles/bright',
         colorShade: 'light',
         opacity: 1,
         visible: false,
+    },
+    {
+        name: 'OpenFreeMap(自由)',
+        type: 'style',
+        url: 'https://tiles.openfreemap.org/styles/liberty',
+        colorShade: 'light',
+        opacity: 1,
+        visible: false,
+    },
+    {
+        name: 'OpenFreeMap(峽灣)',
+        type: 'style',
+        url: 'https://tiles.openfreemap.org/styles/fiord',
+        colorShade: 'dark',
+        opacity: 1,
+        visible: false,
+    },
+    {
+        name: 'OpenFreeMap(深色)',
+        type: 'style',
+        url: 'https://tiles.openfreemap.org/styles/dark',
+        colorShade: 'dark',
+        opacity: 1,
+        visible: false,
+    },
+    {
+        name: 'OpenStreetMap',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', //官方僅支援此網址, 不用子網域
+        colorShade: 'light',
+        opacity: 1,
+        visible: false,
+        maxzoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
     },
     {
         name: 'OpenTopoMap',
-        url: '//{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+        url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
         colorShade: 'light',
         opacity: 1,
         visible: false,
+        maxzoom: 17, //服務只提供至17級, 超出改以17級放大顯示
+        attribution: 'Kartendaten: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>-Mitwirkende, SRTM | Kartendarstellung: &copy; <a href="https://opentopomap.org" target="_blank">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank">CC-BY-SA</a>)',
     },
 
-    //使用google.cn圖資
-    {
-        name: 'GoogleStreets',
-        url: '//www.google.cn/maps/vt?lyrs=m@189&gl=cn&x={x}&y={y}&z={z}',
-        colorShade: 'light',
-        opacity: 1,
-        visible: false,
-    },
-    {
-        name: 'GoogleSatellite',
-        url: '//www.google.cn/maps/vt?lyrs=s@189&gl=cn&x={x}&y={y}&z={z}',
-        colorShade: 'dark',
-        opacity: 1,
-        visible: false,
-    },
-    {
-        name: 'GoogleHybrid',
-        url: '//www.google.cn/maps/vt?lyrs=s,h@189&gl=cn&x={x}&y={y}&z={z}',
-        colorShade: 'dark',
-        opacity: 1,
-        visible: false,
-    },
+    // //使用google.cn圖資
+    // {
+    //     name: 'GoogleStreets',
+    //     url: '//www.google.cn/maps/vt?lyrs=m@189&gl=cn&x={x}&y={y}&z={z}',
+    //     colorShade: 'light',
+    //     opacity: 1,
+    //     visible: false,
+    // },
+    // {
+    //     name: 'GoogleSatellite',
+    //     url: '//www.google.cn/maps/vt?lyrs=s@189&gl=cn&x={x}&y={y}&z={z}',
+    //     colorShade: 'dark',
+    //     opacity: 1,
+    //     visible: false,
+    // },
+    // {
+    //     name: 'GoogleHybrid',
+    //     url: '//www.google.cn/maps/vt?lyrs=s,h@189&gl=cn&x={x}&y={y}&z={z}',
+    //     colorShade: 'dark',
+    //     opacity: 1,
+    //     visible: false,
+    // },
 
     // //測試geoserver的wms圖層
     // {

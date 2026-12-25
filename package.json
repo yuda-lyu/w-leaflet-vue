@@ -1,14 +1,15 @@
 {
   "name": "w-leaflet-vue",
-  "version": "1.1.91",
+  "version": "1.1.92",
   "description": "以 Leaflet 顯示底圖與點線面等圖層之 Vue 2 地圖元件",
   "main": "dist/w-leaflet-vue.umd.js",
   "dependencies": {
     "leaflet": "^1.9.4",
     "vue2-leaflet": "^2.7.1",
-    "w-component-vue": "^2.5.120",
+    "w-component-vue": "^2.5.121",
     "w-gis": "^1.1.82",
-    "wsemi": "^1.9.125"
+    "w-maplibregl-vue": "^1.0.146",
+    "wsemi": "^1.9.127"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -24,7 +25,7 @@
     "vue": "^2.7.16",
     "w-jsonview-tree": "^1.0.57",
     "w-package-tools": "^1.1.42",
-    "w-package-tools-e2e": "^1.0.99"
+    "w-package-tools-e2e": "^1.0.101"
   },
   "scripts": {
     "serve": "vue-cli-service serve",

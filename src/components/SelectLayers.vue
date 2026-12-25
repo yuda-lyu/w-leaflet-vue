@@ -123,7 +123,7 @@ export default {
             mapLayersBase: [],
             mapLayersCover: [],
 
-            mapLayersBaseNamePick: 'Mapbox',
+            mapLayersBaseNamePick: '',
             mapLayersCoverNamePicks: [],
 
         }

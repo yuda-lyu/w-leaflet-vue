@@ -21,6 +21,7 @@
             @update:zoom="updateZoom"
             @update:center="updateCenter"
             @mousemove="updateLatLng"
+            @ready="watchCredit"
         >
 
             <!-- 貢獻 -->
@@ -80,6 +81,7 @@
                             :items.sync="panelBaseMaps.baseMaps"
                             :keyValue="'visible'"
                             :keyTitle="'name'"
+                            @update:items="reselectBaseMap"
                         ></Radios>
                     </div>
                 </div>
@@ -238,7 +240,7 @@
 
             <!-- 圖層 -->
             <l-layer-group
-                :key="`baseMap:${kbaseMap}:${baseMap.name}`"
+                :key="baseMapSettings[kbaseMap].key"
                 v-for="(baseMap,kbaseMap) in panelBaseMaps.baseMaps"
             >
 
@@ -253,21 +255,39 @@
                     :opacity="baseMap.opacity"
                     :zIndex="1+kbaseMap"
                     _visible="baseMap.visible"
+                    :attribution="baseMapSettings[kbaseMap].attribution"
                     :options="{
                         CQL_FILTER: '',
+                        ...baseMapSettings[kbaseMap].options,
                     }"
                     v-if="baseMap.type==='wms' && baseMap.visible"
                 ></l-w-m-s-tile-layer>
 
+                <!-- 向量圖層(maplibre style), 與圖磚型共用l-tile-layer, 只換建立圖層之函數; 須給key: type執行期變更時不可沿用另一種圖層, url變更時重建 -->
+                <l-tile-layer
+                    :key="`style:${baseMap.url}`"
+                    ref="refVectorLayers"
+                    :tileLayerClass="createVectorLayer"
+                    :url="baseMap.url"
+                    :opacity="baseMap.opacity"
+                    :zIndex="1+kbaseMap"
+                    :visible="baseMap.visible"
+                    :options="baseMapSettings[kbaseMap].options"
+                    v-if="baseMap.type==='style'"
+                ></l-tile-layer>
+
                 <!-- wmts圖層 -->
                 <l-tile-layer
+                    key="tile"
                     _layer-type="base"
                     :name="baseMap.name"
                     :url="baseMap.url"
                     :opacity="baseMap.opacity"
                     :zIndex="1+kbaseMap"
                     :visible="baseMap.visible"
-                    v-if="baseMap.type!=='wms'"
+                    :attribution="baseMapSettings[kbaseMap].attribution"
+                    :options="baseMapSettings[kbaseMap].options"
+                    v-if="baseMap.type!=='wms' && baseMap.type!=='style'"
                 ></l-tile-layer>
 
             </l-layer-group>
@@ -553,6 +573,7 @@ import isstr from 'wsemi/src/isstr.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
+import ispint from 'wsemi/src/ispint.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isearr from 'wsemi/src/isearr.mjs'
 import isnum from 'wsemi/src/isnum.mjs'
@@ -574,6 +595,8 @@ import TooltipRegion from './TooltipRegion.vue'
 import uiRes from '../uiRes.mjs'
 import defBaseMaps from '../js/defBaseMaps.mjs'
 import normalizeZoom, { zoomRange } from '../js/normalizeZoom.mjs'
+import { getBaseMapSetting } from '../js/baseMapSetting.mjs'
+import createVectorLayer from '../js/vectorLayer.mjs'
 
 
 /**
@@ -582,7 +605,16 @@ import normalizeZoom, { zoomRange } from '../js/normalizeZoom.mjs'
  * @vue-prop {Number} [opt.zoom=7] 輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，預設7
  * @vue-prop {Object} [opt.panelBackgroundColor='rgba(255,255,255,0.95)'] 輸入各顯示資訊區背景顏色字串，預設'rgba(255,255,255,0.95)'
  * @vue-prop {Boolean} [opt.panelBaseMaps.show=true] 輸入是否顯示底圖選擇區布林值，預設true
- * @vue-prop {Array} [opt.panelBaseMaps.baseMaps=詳見程式碼] 輸入底圖選擇清單陣列，各元素為底圖設定物件，需提供欄位為name(底圖名稱字串)、url(底圖連結字串)、visible(是否顯示布林值)，預設值詳見程式碼的defBaseMaps預設值
+ * @vue-prop {Array} [opt.panelBaseMaps.baseMaps=詳見程式碼] 輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上
+ * @vue-prop {String} opt.panelBaseMaps.baseMaps[i].name 輸入第i個底圖的名稱字串，供面板清單顯示，不可重複
+ * @vue-prop {String} opt.panelBaseMaps.baseMaps[i].url 輸入第i個底圖的連結字串，依type而異：未給type為圖磚網址樣板，支援{s}、{z}、{x}、{y}；'wms'為服務端點；'style'為MapLibre樣式檔(style JSON)網址
+ * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].type=''] 輸入第i個底圖的來源類型字串，未給代表圖磚，可為'wms'、'style'。'style'為向量底圖，需瀏覽器支援WebGL2，來源標示由服務帶入，attribution與maxzoom不生效，樣式內之球面投影、地形、天空與視角不套用；無法顯示時console.warn一則而資料圖層與面板照常可用，樣式檔或主要來源無法取得者(含單次下載滿30秒未完成)於3、10、30秒後各自動再試一次，其後於移動地圖(距上次嘗試滿30秒)時再試，尚未顯示成功者亦可再次點選該底圖立即重試。預設''
+ * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].layers=''] 輸入第i個底圖(type為'wms')的圖層名稱字串，預設''
+ * @vue-prop {Boolean} opt.panelBaseMaps.baseMaps[i].visible 輸入是否顯示第i個底圖布林值，未顯示者不下載圖資
+ * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].opacity=1] 輸入第i個底圖的透明度數字(0~1)，預設1
+ * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].colorShade=''] 輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，預設''
+ * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].maxzoom=null] 輸入第i個底圖(圖磚與WMS)服務之最大圖磚層級數字，地圖層級超出時以該級圖磚放大顯示，可給大於等於0之數字或數字字串，小數無條件捨去，其餘視為未給，預設null
+ * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].attribution=null] 輸入第i個底圖(圖磚與WMS)的來源標示字串，可含HTML(顯示前會去除腳本等不安全內容，內容須由使用端自行確認來源)，該底圖顯示時列於地圖左下角，非有效字串視為未給，預設null
  * @vue-prop {String} [opt.panelBaseMaps.position='topleft'] 輸入底圖選擇區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'topleft'
  * @vue-prop {Number} [opt.panelBaseMaps.width=null] 輸入底圖選擇區寬度數字，單位px，預設null
  * @vue-prop {Number} [opt.panelBaseMaps.maxWidth=null] 輸入底圖選擇區最大寬度數字，單位px，預設null
@@ -919,8 +951,20 @@ export default {
             }
         },
 
+        baseMapSettings: function() {
+            //各底圖之圖層設定, 鍵同baseMaps之索引; 以computed快取, 因滑鼠移動即會使整個元件重繪, 不可每次重算
+            let vo = this
+            let kp = {}
+            each(vo.panelBaseMaps.baseMaps, (baseMap, kbaseMap) => {
+                kp[kbaseMap] = getBaseMapSetting(baseMap, kbaseMap)
+            })
+            return kp
+        },
+
     },
     methods: {
+
+        createVectorLayer,
 
         resize: function(msg) {
             // console.log('methods resize', msg)
@@ -938,6 +982,32 @@ export default {
             //invalidateSize
             mapObject.invalidateSize()
             // console.log('invalidateSize')
+
+        },
+
+        watchCredit: function(mapObject) {
+            // console.log('methods watchCredit')
+
+            let vo = this
+
+            //el, 來源標示(左下角)與右下角之面板
+            let elMap = mapObject.getContainer()
+            let elCredit = mapObject.attributionControl.getContainer()
+            let elRight = elMap.querySelector('.leaflet-bottom.leaflet-right')
+
+            //ob, 地圖較窄而兩者會重疊時, 右下角上移來源標示之高度, 不重疊時位置不變
+            let ob = new ResizeObserver(() => {
+                let b = elCredit.offsetWidth + elRight.offsetWidth > elMap.clientWidth
+                elRight.style.marginBottom = b ? `${elCredit.offsetHeight}px` : ''
+            })
+            each([elMap, elCredit, elRight], (el) => {
+                ob.observe(el)
+            })
+
+            //push
+            vo.wats.push(() => {
+                ob.disconnect()
+            })
 
         },
 
@@ -980,6 +1050,26 @@ export default {
 
         },
 
+        reselectBaseMap: function() {
+            // console.log('methods reselectBaseMap')
+
+            let vo = this
+
+            //mapObject
+            let mapObject = vo.getMapObject()
+
+            //layers, 點選前已顯示之向量底圖
+            let layers = filter(map(vo.$refs.refVectorLayers, 'mapObject'), (layer) => mapObject.hasLayer(layer))
+
+            //nextTick, 待切換後仍顯示者即為再次點選, 先前無法顯示者會重新嘗試
+            vo.$nextTick(() => {
+                each(layers, (layer) => {
+                    layer.reselect()
+                })
+            })
+
+        },
+
         countVisible: function(arr) {
             let i = 0
             each(arr, (v) => {
@@ -995,6 +1085,11 @@ export default {
 
             let vo = this
 
+            //check, 雙指縮放途中地圖為非整數層級, 寫回會被正規化為預設層級而套回地圖, 故待手勢結束回到整數層級才寫回
+            if (!ispint(v)) {
+                return
+            }
+
             vo.opt.zoom = v //強制修改外部opt數據, 否則因內部切換zoom而外部數據沒變更時, 會無法偵測zoom變動
             vo.zoom = v //要更新內部zoom使地圖zoom數字能變更
 
@@ -1004,6 +1099,11 @@ export default {
             // console.log('methods updateCenter', v)
 
             let vo = this
+
+            //check, 雙指縮放途中亦不寫回center: 寫回會使changeOpt呼叫panTo, 而Leaflet會將非整數層級取整並播放縮放動畫
+            if (!ispint(vo.getMapObject().getZoom())) {
+                return
+            }
 
             //zoom與center常會同時設定, 但外部變更時可能僅只有一個如zoom, 若內部有先變更另一個如center, 但此時外部數據的center沒變更的話, 就會導致外部給予zoom時又重傳舊的center進來, 造成使用者平移的操作被重設, 故center也需要由內部同步變更至外部
 
