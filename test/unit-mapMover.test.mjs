@@ -242,6 +242,9 @@ describe('unit-mapMover', function() {
             scrollWheelZoom: { _timer: timer() },
             _sizeTimer: timer(),
         })
+        let canvas = { _clear: () => late++, _draw: () => late++ }
+        let path = { _draw: () => late++ }
+        m.eachLayer = (f) => [path, canvas].forEach(f)
         assert.equal(m.nOn(), 2)
         mv.go(null, 9)
         m.startZoom()
@@ -251,6 +254,12 @@ describe('unit-mapMover', function() {
         mv.stop()
         assert.equal(mv.isMoving(), true, '補做尚未執行, 不寫回途中之視野')
         assert.equal(m.panBy([1, 1]), m)
+        canvas._clear() //已排定之重繪到時
+        canvas._draw()
+        assert.equal(late, 0)
+        path._draw()
+        assert.equal(late, 1, '畫布以外者不變')
+        late = 0
         await tick()
         mv.go(B, 5)
         assert.deepEqual([m.nOn(), m.calls, late, cancelled], [0, [[C, 9]], 0, [7]])

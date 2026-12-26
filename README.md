@@ -136,9 +136,12 @@ let opt = {
 - 未給 `visible` 時,點、折線、多邊形與 GeoJSON 顯示,影像與等值線不顯示.執行期可只改 `visible`;使用者於面板切換後會寫回該組之 `visible`.
 - 執行期改變集合之資料後約 0.3 秒更新,其間之多次改變合併為一次;內容相同者不重建圖層,故父層重繪時每次給新物件亦可.
 
+### 圖層之疊放次序
+
+由下而上為底圖、影像、等值線、GeoJSON、多邊形、折線、圓點(`type: 'circle'`)、圖標型之點;同型者(圖標除外)依清單之次序,後者在上.執行期切換顯隱、改變資料後次序不變.圖形重疊處由最上者接收滑鼠移入與點擊.圖標彼此之先後見 `zIndexOffset`;GeoJSON 之 `Point` 與 `MultiPoint` 以圖標呈現,與圖標型之點同在最上.
+
 ### 使用限制
 
-- 圓點(`type: 'circle'`)與折線、多邊形、GeoJSON、等值線並存時,後四者收不到滑鼠移入與點擊;圖標型之點無此限制.
 - 單一點集合約以 4 萬點為上限,逾此即無法繪製;請分為多個集合.
 - 整個換掉 `opt`(而非改其內之鍵)後要呼叫元件之方法者(如 `panTo`、`modifyItemsVisible`),先等 `$nextTick`:元件於父層重繪後才收到新物件.
 - 集合內之函數(`getColor` 等)請給固定者;每次重繪皆給新函數者視為內容已變,會重建該型圖層.
@@ -173,6 +176,15 @@ export default {
 處理函數內可直接改變其他元素之位置與尺寸.短時間內連續改變時只送最後之高度;處理函數使該行高度又改變者,於下一次重繪後再送出改變後之高度,每次重繪最多送一次;元件銷毀後不再送出.
 
 ## Breaking changes
+
+### After 1.1.93
+
+Changes relative to 1.1.93:
+
+1. **Hover and click below circle points**: polylines, polygons, GeoJSON and contours now receive them when the map also has points of `type: 'circle'`. Before, the canvas of the circles covered the whole map and took every mouse event, so the handlers, tooltips, popups and hover styles of the other layers did not work. Where shapes overlap, only the one on top receives the event.
+2. **Stacking order**: it no longer depends on the order in which layers were changed. From bottom to top: contours, GeoJSON, polygons, polylines, circles, icons. Before, a polygon that was hidden and shown again was drawn over the polylines, and an icon in the upper 100 px of the map could be hidden behind a circle.
+
+Also fixed: overlapping images keep the order of the list when one of them is hidden and shown again, and so do overlapping circles of one set when a point becomes valid later. Moving the mouse over a map with many points froze the page while the coordinates panel was shown, because every move rendered all points again. With 10,000 points, 20 moves took about 23 s and now take less than 0.05 s.
 
 ### After 1.1.92
 

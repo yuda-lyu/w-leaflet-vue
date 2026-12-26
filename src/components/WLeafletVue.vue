@@ -21,7 +21,7 @@
             @update:zoom="updateZoom"
             @update:center="updateCenter"
             @mousemove="updateLatLng"
-            @ready="watchCredit"
+            @ready="(mapObject)=>{watchCredit(mapObject);watchOrder(mapObject)}"
         >
 
             <!-- 貢獻 -->
@@ -158,11 +158,13 @@
                                         <td style="text-align:right;">{{panelLabels[item]}}</td>
                                         <td> : </td>
                                         <td>
-                                            {{
-                                                item==='lng' || item==='lat' ? showLoc[item] :
-                                                item==='zoom' ? zoom :
-                                                ''
-                                            }}
+                                            <!-- 座標隨滑鼠移動而改變, 由子元件讀取而只重繪該格; 於此讀取則每次移動皆重繪整個元件, 點多時嚴重卡頓 -->
+                                            <TextLoc
+                                                :loc="showLoc"
+                                                :item="item"
+                                                v-if="item==='lng' || item==='lat'"
+                                            ></TextLoc>
+                                            <template v-else-if="item==='zoom'">{{zoom}}</template>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -312,6 +314,7 @@
             <!-- 點陣圖圖層 -->
             <l-layer-group
                 :key="'imageSet:'+kimageSet"
+                :ref="'group:imageSet:'+kimageSet"
                 :name="imageSet.title"
                 :visible.sync="imageSet.visible"
                 v-for="(imageSet,kimageSet) in imageSets"
@@ -326,6 +329,7 @@
             <!-- 等值線圖層 -->
             <l-layer-group
                 :key="'contourSet:'+kcontourSet"
+                :ref="'group:contourSet:'+kcontourSet"
                 :name="contourSet.title"
                 :visible.sync="contourSet.visible"
                 v-for="(contourSet,kcontourSet) in contourSets"
@@ -371,6 +375,7 @@
             <!-- geojson圖層 -->
             <l-layer-group
                 :key="'geojsonSet:'+kgeojsonSet"
+                :ref="'group:geojsonSet:'+kgeojsonSet"
                 :name="geojsonSet.title"
                 :visible.sync="geojsonSet.visible"
                 v-for="(geojsonSet,kgeojsonSet) in geojsonSets"
@@ -406,6 +411,7 @@
             <!-- 多邊形圖層, 圖徵之ref加前綴: 使用端所給之id可能與元件內部之ref同名 -->
             <l-layer-group
                 :key="'polygonSet:'+kpolygonSet"
+                :ref="'group:polygonSet:'+kpolygonSet"
                 :name="polygonSet.title"
                 :visible.sync="polygonSet.visible"
                 v-for="(polygonSet,kpolygonSet) in polygonSets"
@@ -445,6 +451,7 @@
             <!-- 折線圖層 -->
             <l-layer-group
                 :key="'polylineSet:'+kpolylineSet"
+                :ref="'group:polylineSet:'+kpolylineSet"
                 :name="polylineSet.title"
                 :visible.sync="polylineSet.visible"
                 v-for="(polylineSet,kpolylineSet) in polylineSets"
@@ -484,6 +491,7 @@
             <!-- 點圖層 -->
             <l-layer-group
                 :key="'pointSet:'+kpointSet"
+                :ref="'group:pointSet:'+kpointSet"
                 :name="pointSet.title"
                 :visible.sync="pointSet.visible"
                 v-for="(pointSet,kpointSet) in pointSets"
@@ -530,8 +538,9 @@
 
                     </l-marker>
 
-                    <!-- l-circle-marker不支援zIndexOffset -->
+                    <!-- l-circle-marker不支援zIndexOffset; 預設之markerPane會另建鋪滿地圖之畫布而使下方圖徵收不到滑鼠事件, 故指定與其他圖徵同一畫布 -->
                     <l-circle-marker
+                        pane="overlayPane"
                         :ref="'feature:'+point.id"
                         :key="'point:'+kpoint"
                         :latLng="point.useLatLng"
@@ -581,6 +590,7 @@ import each from 'lodash-es/each.js'
 import size from 'lodash-es/size.js'
 import omit from 'lodash-es/omit.js'
 import find from 'lodash-es/find.js'
+import flatMap from 'lodash-es/flatMap.js'
 import has from 'lodash-es/has.js'
 import join from 'lodash-es/join.js'
 import keys from 'lodash-es/keys.js'
@@ -606,7 +616,7 @@ import ispint from 'wsemi/src/ispint.mjs'
 import dig from 'wsemi/src/dig.mjs'
 import domResize from 'w-component-vue/src/js/domResize.mjs'
 import 'leaflet/dist/leaflet.css'
-import { Icon } from 'leaflet'
+import { Icon, ImageOverlay, Path } from 'leaflet'
 import { LMap, LTileLayer, LControl, LControlAttribution, LControlZoom, LControlScale, LLayerGroup, LMarker, LCircleMarker, LPolyline, LPolygon, LImageOverlay, LWMSTileLayer } from 'vue2-leaflet'
 import LwGeoJson from './LwGeoJson.vue'
 import LwContour from './LwContour.vue'
@@ -616,6 +626,7 @@ import PopupPoint from './PopupPoint.vue'
 import PopupRegion from './PopupRegion.vue'
 import TooltipPoint from './TooltipPoint.vue'
 import TooltipRegion from './TooltipRegion.vue'
+import TextLoc from './TextLoc.vue'
 import normalizeZoom, { zoomRange } from '../js/normalizeZoom.mjs'
 import { getBaseMapSetting } from '../js/baseMapSetting.mjs'
 import pickBaseMaps from '../js/baseMapList.mjs'
@@ -623,6 +634,7 @@ import { mergeIcon } from '../js/iconOpts.mjs'
 import { descLatLng, needLatLng, toLatLng } from '../js/latLng.mjs'
 import createMapMover from '../js/mapMover.mjs'
 import readPanel from '../js/panelOpts.mjs'
+import raisePaths from '../js/raisePaths.mjs'
 import { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, normPointSet, normPoint } from '../js/setOpts.mjs'
 import createVectorLayer from '../js/vectorLayer.mjs'
 
@@ -846,6 +858,7 @@ export default {
         PopupRegion,
         TooltipPoint,
         TooltipRegion,
+        TextLoc,
     },
     props: {
         opt: {
@@ -1075,6 +1088,47 @@ export default {
 
         },
 
+        watchOrder: function(mapObject) {
+            // console.log('methods watchOrder')
+
+            let vo = this
+
+            //getLayers, 點由插槽取得: 其次序即清單之次序, 圖層群組則依建立之先後列舉, 執行期才變為有效之點會列於最後
+            let getLayers = (type, k) => {
+                let group = get(vo.$refs, [`group:${type}:${k}`, 0])
+                if (type === 'pointSet') {
+                    return map(get(group, '$slots.default'), 'componentInstance.mapObject')
+                }
+                return [get(group, 'mapObject')]
+            }
+
+            //kinds, 影像與圖形各自重排(分屬圖元素與畫布), 各型依模板之次序
+            let kinds = [
+                { cls: ImageOverlay, types: ['imageSet'], waiting: false },
+                { cls: Path, types: ['contourSet', 'geojsonSet', 'polygonSet', 'polylineSet', 'pointSet'], waiting: false },
+            ]
+
+            //add, 新加入之圖徵畫於最上, 疊放次序會隨改變之先後而異; 同一輪內全部加入後重排一次, 畫布於其後之重繪才畫出
+            let add = (ev) => {
+                let kind = find(kinds, (v) => ev.layer instanceof v.cls)
+                if (!kind || kind.waiting) {
+                    return
+                }
+                kind.waiting = true
+                vo.$nextTick(() => {
+                    kind.waiting = false
+                    raisePaths(filter(flatMap(kind.types, (type) => flatMap(vo[`${type}s`], (v, k) => getLayers(type, k)))))
+                })
+            }
+            mapObject.on('layeradd', add)
+
+            //push
+            vo.wats.push(() => {
+                mapObject.off('layeradd', add)
+            })
+
+        },
+
         handleWheelPanelBaseMaps: function(e) {
             // console.log('methods handleWheelPanelBaseMaps', e)
 
@@ -1297,10 +1351,7 @@ export default {
             }
 
             //default showLoc
-            vo.showLoc = {
-                lat: dig(vo.center[0], 7),
-                lng: dig(vo.center[1], 7),
-            }
+            vo.setLoc(vo.center[0], vo.center[1])
 
             //changePanelBaseMaps
             vo.changePanelBaseMaps()
@@ -1963,16 +2014,23 @@ export default {
 
         },
 
+        setLoc: function(lat, lng) {
+            // console.log('methods setLoc', lat, lng)
+
+            let vo = this
+
+            //showLoc, 就地改值而不換新物件: 換新物件會使讀取該物件之整個元件重繪
+            vo.showLoc.lat = dig(lat, 7)
+            vo.showLoc.lng = dig(lng, 7)
+
+        },
+
         updateLatLng: function(e) {
             //console.log('methods updateLatLng', e)
 
             let vo = this
 
-            //showLoc
-            vo.showLoc = {
-                lat: dig(e.latlng.lat, 7),
-                lng: dig(e.latlng.lng, 7),
-            }
+            vo.setLoc(e.latlng.lat, e.latlng.lng)
 
         },
 

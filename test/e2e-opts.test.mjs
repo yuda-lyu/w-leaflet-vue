@@ -1040,9 +1040,9 @@ describe('e2e-opts', function() {
             }
             let x = await open()
             let ats = { pointSets: [23.5, 121.1], polylineSets: [25, 121], polygonSets: [21.5, 119.5], geojsonSets: [21.5, 122.5], contourSets: [23.5, 118.5] }
-            for (let [type, c] of Object.entries(ats)) { //逐型各自掛載: 點另有畫布且在其他各型之上, 並存時點以外者收不到滑鼠事件
-                await x.mount(genOpt(base, { [type]: sets[type] }))
-                await x.want(() => window.shapes(), (v) => v.circle + v.polyline + v.polygon >= 1)
+            await x.mount(genOpt(base, sets))
+            await x.want(() => window.shapes(), (v) => v.circle === 1 && v.polyline === 1 && v.polygon > 2)
+            for (let [type, c] of Object.entries(ats)) {
                 let click = async (name, want) => {
                     await x.run(([type, name]) => {
                         window.__hit = []
@@ -1112,6 +1112,203 @@ describe('e2e-opts', function() {
                 await x.page.waitForTimeout(100)
                 assert.deepEqual(await x.run(style, type), normal, `${type} 未給滑入鍵`)
             }
+        })
+
+        //D2 疊放次序: 各組以框線顏色辨識
+        let mix = () => {
+            let box = (lat, lng) => [[lat + 0.5, lng], [lat + 0.5, lng + 1], [lat - 0.5, lng + 1], [lat - 0.5, lng]]
+            return {
+                contourSets: [{ title: 'c', visible: true, points: grid(), lineColor: 'rgb(1,0,0)', lineColorHover: 'rgb(1,0,0)' }],
+                geojsonSets: [0, 1].map((k) => ({ title: `j${k}`, visible: true, geojson: polygonGeo(k), lineColor: `rgb(2,${k},0)` })),
+                polygonSets: [0, 1].map((k) => ({ title: `g${k}`, visible: true, latLngs: box(23.5, 120.2 + k), lineColor: `rgb(3,${k},0)` })),
+                polylineSets: [0, 1].map((k) => ({ title: `l${k}`, visible: true, latLngs: [[23.4 + k * 0.2, 119], [23.4 + k * 0.2, 123]], lineWidth: 5, lineColor: `rgb(4,${k},0)` })),
+                pointSets: [0, 1].map((k) => circle([[23.5, 120.5 + k], [23.5, 121 + k]], { title: `p${k}`, size: 24, lineColor: `rgb(5,${k},0)` })),
+            }
+        }
+        //由下而上之各圖形, 相鄰而同組者併為一個
+        let stack = () => {
+            let cs = []
+            let renderer = Object.values(window.map()._layers).find((l) => l._radius !== undefined)._renderer
+            for (let o = renderer._drawFirst; o; o = o.next) cs.push(o.layer.options.color)
+            return cs.filter((c, k) => c !== cs[k - 1])
+        }
+
+        it('OL1 滑鼠於地圖上移動: 座標面板隨之更新, 而元件與各點皆不重繪(點多時每次重繪皆須走訪全部之點)', async function() {
+            let x = await open(genOpt(base, { panelLabels: { title: '', useItems: ['lng', 'lat', 'zoom', 'lng'] }, pointSets: [circle([[23.5, 120.5], [23.5, 121]])] }))
+            await x.want(() => window.shapes(), (v) => v.circle === 2)
+            let cells = () => [...document.querySelectorAll('.clsPanel tr')].map((e) => e.cells[2].textContent.trim())
+            await x.run(() => {
+                window.__n = 0
+                let P = window.P()
+                let render = P._render
+                P._render = (...a) => {
+                    window.__n++
+                    return render.apply(P, a)
+                }
+            })
+            let olds = []
+            for (let [px, py] of [[500, 300], [620, 340], [700, 250]]) {
+                await x.move(px, py)
+                let want = await x.run(([px, py]) => {
+                    let r = window.map().getContainer().getBoundingClientRect()
+                    let ll = window.map().containerPointToLatLng([px - r.left, py - r.top])
+                    return [ll.lng, ll.lat].map((v) => v.toFixed(7))
+                }, [px, py])
+                await x.same(cells, [want[0], want[1], '7', want[0]], `${px},${py}`)
+                olds.push(want[0])
+            }
+            assert.equal(new Set(olds).size, 3)
+            assert.equal(await x.run(() => window.__n), 0, '元件重繪次數')
+            await x.run(() => { //對照: 計次有效
+                window.vm.opt.panelLabels.title = 'T'
+            })
+            await x.want(() => window.__n, (v) => v > 0)
+            assert.ok(await x.run(() => window.__n) > 0)
+        })
+
+        it('OZ1 圓點與折線、多邊形、geojson、等值線並存: 各型皆收到移入與點擊, 重疊處由最上之圓點接收; 只有一個畫布', async function() {
+            let x = await open(genOpt(base, mix()))
+            await x.want(() => window.shapes(), (v) => v.circle === 4 && v.polyline === 2 && v.polygon > 6)
+            assert.equal(await x.run(() => document.querySelectorAll('.leaflet-map-pane canvas').length), 1)
+            await x.run(() => {
+                window.__hit = []
+                for (let type of ['contourSets', 'geojsonSets', 'polygonSets', 'polylineSets', 'pointSets']) window.vm.$set(window.vm.opt, `${type}Click`, (m) => window.__hit.push(m[type.slice(0, -1)].title))
+                window.__over = []
+                Object.values(window.map()._layers).filter((l) => l._latlngs || l._radius !== undefined).forEach((l) => l.on('mouseover', () => window.__over.push(l.options.color)))
+            })
+            let ats = [['c', [22.7, 121.5], 'rgb(1,0,0)'], ['j0', [23.05 - 0.02, 120.1], 'rgb(2,0,0)'], ['g0', [23.8, 120.7], 'rgb(3,0,0)'], ['l0', [23.4, 119.5], 'rgb(4,0,0)'], ['p0', [23.5, 121], 'rgb(5,0,0)'], ['p1', [23.5, 121.5], 'rgb(5,1,0)']]
+            for (let [title, c, color] of ats) {
+                await x.move(600, 580)
+                await x.run(() => {
+                    window.__hit = []
+                    window.__over = []
+                })
+                await x.moveTo(c)
+                await x.same(() => window.__over.slice(-1), [color], `${title} 移入`)
+                await x.clickAt(c)
+                await x.same(() => window.__hit, [title], `${title} 點擊`)
+            }
+        })
+
+        it('OZ2 執行期切換顯隱、改資料、增加集合: 由下而上恆為等值線、geojson、多邊形、折線、圓點, 同型依清單之次序', async function() {
+            let x = await open(genOpt(base, mix()))
+            let want = ['rgb(1,0,0)', 'rgb(2,0,0)', 'rgb(2,1,0)', 'rgb(3,0,0)', 'rgb(3,1,0)', 'rgb(4,0,0)', 'rgb(4,1,0)', 'rgb(5,0,0)', 'rgb(5,1,0)']
+            await x.want(() => window.shapes(), (v) => v.circle === 4 && v.polyline === 2 && v.polygon > 6)
+            await x.same(stack, want, '初始')
+            for (let type of ['polygonSets', 'contourSets', 'pointSets', 'geojsonSets', 'polylineSets']) {
+                let color = want.find((c) => c.startsWith(`rgb(${{ contourSets: 1, geojsonSets: 2, polygonSets: 3, polylineSets: 4, pointSets: 5 }[type]},0`))
+                await x.run((type) => {
+                    window.vm.opt[type][0].visible = false
+                }, type)
+                await x.same(stack, want.filter((c) => c !== color), `${type} 隱藏`)
+                await x.run((type) => {
+                    window.vm.opt[type][0].visible = true
+                }, type)
+                await x.same(stack, want, `${type} 再顯示`)
+            }
+            await x.run((geo) => {
+                let o = window.vm.opt
+                o.geojsonSets[0].geojson = geo
+                o.contourSets[0].thresholds = [0, 5, 10, 20, 30, 40, 50]
+                o.polygonSets.push({ title: 'g2', visible: true, latLngs: [[22, 119], [22, 120], [21, 120], [21, 119]], lineColor: 'rgb(3,2,0)' })
+                o.pointSets[0].points.push([22, 120])
+            }, polygonGeo(0.3))
+            await x.same(stack, want.toSpliced(5, 0, 'rgb(3,2,0)'), '改資料並增加集合')
+            //重疊處仍由圓點接收
+            await x.run(() => {
+                window.__hit = []
+                for (let type of ['polygonSets', 'pointSets']) window.vm.$set(window.vm.opt, `${type}Click`, (m) => window.__hit.push(m[type.slice(0, -1)].title))
+            })
+            await x.clickAt([23.5, 120.5])
+            await x.same(() => window.__hit, ['p0'], '重疊處')
+        })
+
+        it('OZ3 圖標型之點恆在圓點之上: 於地圖上緣重疊者亦然, 點擊由圖標接收', async function() {
+            let x = await open(genOpt(base, { pointSets: [circle([], { title: 'i', type: 'icon' }), circle([], { title: 'o', type: 'circle', size: 60 })] }))
+            let c = await x.run(() => {
+                let ll = window.map().containerPointToLatLng([500, 60])
+                return [ll.lat, ll.lng]
+            })
+            await x.run((c) => {
+                window.__hit = []
+                window.vm.$set(window.vm.opt, 'pointSetsClick', (m) => window.__hit.push(m.pointSet.title))
+                window.vm.opt.pointSets.forEach((v) => {
+                    v.points = [c]
+                })
+            }, c)
+            await x.want(() => window.shapes(), (v) => v.circle === 1 && v.marker === 1)
+            await x.clickAt(c, 0, -8) //圖標之尖端在該座標, 圖形在其上方
+            await x.same(() => window.__hit, ['i'], '圖標處')
+            await x.clickAt(c, 0, 20)
+            await x.same(() => window.__hit, ['i', 'o'], '圖標以外之圓點處')
+        })
+
+        it('OZ4 影像重疊者依清單之次序, 切換顯隱後不變; 只顯示影像者不重排圖形(使用端自行置頂之圖形維持在上)', async function() {
+            let urls = ['ff0000', '0000ff'].map((c) => `data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22%3E%3Crect width=%221%22 height=%221%22 fill=%22%23${c}%22/%3E%3C/svg%3E`)
+            let x = await open(genOpt(base, { ...mix(), imageSets: urls.map((url, k) => ({ title: `i${k}`, visible: true, image: image({ url }) })) }))
+            let order = () => [...document.querySelectorAll('.leaflet-overlay-pane img')].map((e) => e.getAttribute('src'))
+            await x.same(order, urls, '初始')
+            await x.want(() => window.shapes(), (v) => v.circle === 4 && v.polygon > 6)
+            await x.run(async () => {
+                let C = Object.values(window.map()._layers).find((l) => l._radius !== undefined).constructor //與元件同一份 Leaflet: 頁面另載者各自編號而會相撞
+                let foreign = new C([23.5, 120.5], { radius: 9, color: 'rgb(9,9,9)' }).addTo(window.map())
+                await window.vm.$nextTick()
+                await window.vm.$nextTick()
+                foreign.bringToFront()
+            })
+            let top = () => {
+                let renderer = Object.values(window.map()._layers).find((l) => l._radius !== undefined)._renderer
+                return renderer._drawLast.layer.options.color
+            }
+            for (let k of [0, 1]) {
+                await x.run((k) => {
+                    window.vm.opt.imageSets[k].visible = false
+                }, k)
+                await x.same(order, [urls[1 - k]], `隱藏 ${k}`)
+                await x.run((k) => {
+                    window.vm.opt.imageSets[k].visible = true
+                }, k)
+                await x.same(order, urls, `再顯示 ${k}`)
+            }
+            assert.equal(await x.run(top), 'rgb(9,9,9)')
+        })
+
+        it('OZ5 同一組之點依清單之次序, 後者在上: 執行期才變為有效、由圖標改為圓點者亦然', async function() {
+            let at = [23.5, 121]
+            let pt = (k, o) => ({ latLng: at, lineColor: `rgb(5,${k},0)`, ...o })
+            let x = await open(genOpt(base, { pointSets: [circle([pt(0, { latLng: null }), pt(1, { type: 'icon' }), pt(2)], { size: 24 })] }))
+            await x.want(() => window.shapes(), (v) => v.circle === 1 && v.marker === 1)
+            await x.run((at) => {
+                window.vm.opt.pointSets[0].points[0].latLng = at
+            }, at)
+            await x.same(stack, ['rgb(5,0,0)', 'rgb(5,2,0)'], '變為有效')
+            await x.run(() => {
+                window.vm.opt.pointSets[0].points[1].type = 'circle'
+            })
+            await x.same(stack, ['rgb(5,0,0)', 'rgb(5,1,0)', 'rgb(5,2,0)'], '改為圓點')
+        })
+
+        it('OZ6 顯示圖形後立即平移並移除元件: 已排定之重繪不拋錯', async function() {
+            let x = await open(genOpt(base, { polygonSets: [{ title: 'g', visible: false, latLngs: square }], pointSets: [circle([[23.5, 121]])] }))
+            await x.want(() => window.shapes(), (v) => v.circle === 1)
+            let r = await x.run(async () => {
+                let errs = []
+                window.addEventListener('error', (ev) => errs.push(ev.message))
+                let frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                await frame()
+                let m = window.map()
+                window.P().modifyItemsVisible(() => true)
+                await window.vm.$nextTick()
+                await window.vm.$nextTick()
+                let renderer = Object.values(m._layers).find((l) => l._radius !== undefined)._renderer
+                let waiting = Boolean(renderer._redrawRequest)
+                m.panBy([16, 0], { animate: false })
+                window.vm.show = false
+                await window.vm.$nextTick()
+                await frame()
+                return [waiting, errs]
+            })
+            assert.deepEqual(r, [true, []])
         })
 
         it('OS8 同一設定於初始給與、由空白改成、由他種設定改成, 圖形、樣式、面板列與警告皆相同', async function() {

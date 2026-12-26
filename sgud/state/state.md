@@ -7,6 +7,8 @@
   - 來源標示行之高度改變時送出 `attrib-height` 事件.
   - 型別三種:圖磚(未給 `type`)、`wms`、`style`(向量,`src/js/vectorLayer.mjs`).另有內部模組 `src/js/baseMapSetting.mjs`(`attribution`、`maxzoom` 正規化與重建之鍵)、`src/js/baseMapRetry.mjs`(失敗後再試之節奏、下載之時限、繪圖內容遺失期間之暫停、曾失敗而須越過快取之網址).
   - 向量底圖之引擎與 worker 皆由 `w-maplibregl-vue/src/js/maplibreWorker.mjs` 匯入,本套件不宣告 `maplibre-gl`.
+- 滑鼠於地圖上移動只重繪座標文字(晚於 1.1.93):規則帳本 `rulebook_data.md` P4.
+- 圖形之疊放次序固定,下層圖形於有圓點時亦收到滑鼠移入與點擊(晚於 1.1.93):規則帳本 `rulebook_data.md` D2.
 - 視野、設定值、資料集合、面板:規則帳本 `rulebook_data.md`(V1～V6、N1～N4、D1、S1～S6、P1～P3).各設定由 `src/js/` 之純函數讀取:`latLng.mjs`(座標)、`setOpts.mjs`(集合與點)、`iconOpts.mjs`(圖標)、`geojsonCheck.mjs`、`panelOpts.mjs`(面板);地圖之移動皆由 `mapMover.mjs` 發出.底圖各欄位由 `baseMapList.mjs` 讀取.
 - 六型資料集合改變後約 0.3 秒重建:父層持續重繪亦不再延後,內容與上次相同者不重建.元件銷毀時取消已排定之重建,並停止地圖之動畫與計時.
 - 測試(以 `npm test` 執行):
@@ -19,8 +21,7 @@
   - `opt.zoom`、`opt.center` 由地圖事件寫回(`updateZoom`、`updateCenter`),雙指縮放途中地圖為非整數層級時兩者皆不寫回,結束後才寫回(Z4);`opt.zoom` 非正整數取預設 7,超出範圍夾至邊界.
 - 已知缺口:
   - 外部以 `getMapObject()` 取得地圖後改成可停在非正整數層級者(如 `zoomSnap` 設小數、`setMinZoom(0)`),停在該類層級期間 `opt.zoom` 不隨之更新;`opt.center` 照常.
-  - 有圓點時,折線、多邊形、geojson、等值線收不到滑鼠移入與點擊(`rulebook_data.md` 已知限制),尚未處理.
   - 單一點集合逾 4 萬點即無法繪製(`rulebook_data.md` 已知限制),尚未處理.
   - 使用者於面板切換之底圖不寫回 `opt`.
 - 未完成而無人引用之元件 `src/components/SelectLayers.vue`(主圖層單選、疊加圖層勾選、透明度滑桿):2026-12-26 使用者裁示刪除.
-- 最近一次驗證:2026-12-26,`npm test` 294 passing、0 failing、0 pending(約 9 分鐘);依賴 w-maplibregl-vue 1.0.147、w-component-vue 2.5.121、wsemi 1.9.127、w-gis 1.1.83.
+- 最近一次驗證:2026-12-27(1.1.94),`npm test` 301 passing、0 failing、0 pending(約 11 分鐘);依賴 w-maplibregl-vue 1.0.147、w-component-vue 2.5.121、wsemi 1.9.127、w-gis 1.1.83.

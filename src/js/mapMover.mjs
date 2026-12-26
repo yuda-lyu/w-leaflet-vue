@@ -1,3 +1,6 @@
+import isfun from 'wsemi/src/isfun.mjs'
+
+
 //地圖視野之移動(內部用, 不用JSDoc以免被併入對外文件), 元件對地圖之平移與縮放皆只由此處發出
 //map: Leaflet之地圖
 //回傳物件: go為移動, isMoving為是否尚未到位, resume為尺寸改變後補回未到位之移動, stop為停止使用並停止地圖之一切動畫, 須於移除地圖前呼叫
@@ -6,7 +9,7 @@
 //  1.setView改變層級時, 動畫於下一次重繪才開始, 其間再次setView會各動各的
 //  2.縮放動畫進行中, 新的縮放目標會被忽略, 只改中心之平移則於動畫結束時被蓋回
 //  3.平移動畫進行中再次移動, 前一次停在半路, 故只改層級時不可以當下之中心為準
-//  4.移除地圖時不取消縮放動畫、拖曳慣性、滾輪與尺寸改變之計時器, 其到時會存取已移除之窗格而拋錯
+//  4.移除地圖時不取消縮放動畫、拖曳慣性、滾輪與尺寸改變之計時器, 其到時會存取已移除之窗格而拋錯; 畫布之重繪已排定而其間又因移動立即重畫者, 亦不取消
 //因此未到位前之各次移動合併為一個目標; 縮放動畫開始前與進行中、使用者以雙指縮放或拖曳途中收到者, 待其結束後補做
 function createMapMover(map) {
 
@@ -130,6 +133,13 @@ function createMapMover(map) {
             map._stop()
             map._animatingZoom = false
             clearTimeout(map._sizeTimer)
+
+            //畫布已排定之重繪: 使其到時不動作
+            map.eachLayer((layer) => {
+                if (isfun(layer._clear) && isfun(layer._draw)) {
+                    layer._clear = layer._draw = () => {}
+                }
+            })
 
         },
 
