@@ -1,14 +1,11 @@
 <template>
     <div>
 
-        <!-- map的preferCanvas須為false, 才有辦法觸發mouseout -->
-        <!-- geojson初始化樣式有問題, 故只能先用optionsStyle設定原始wrapStyle, 再通過mouseover視為滑鼠移入改樣式為wrapStyleHover -->
-        <!-- 但因geojson的滑鼠進入出偵測不夠平滑, 會過多觸發導致閃爍, 故geojson預設滑鼠進入與離開樣式皆相同, preferCanvas可給true -->
+        <!-- optionsStyle須給固定之函數: 每次重繪皆給新函數時, vue2-leaflet會重新套用樣式, 滑鼠移動即重繪而使滑入樣式閃爍 -->
         <l-geo-json
             :geojson="geojson"
-            :optionsStyle="(feature)=>{
-                return wrapStyle
-            }"
+            ref="refGeojson"
+            :optionsStyle="getStyle"
             @mouseover="(ev)=>{funMouseEnter(ev)}"
             @mouseout="(ev)=>{funMouseLeave(ev)}"
             @click="(ev)=>{funClick(ev);$emit('click',ev)}"
@@ -34,7 +31,6 @@
 </template>
 
 <script>
-import iseobj from 'wsemi/src/iseobj.mjs'
 import { LGeoJson, LLayerGroup } from 'vue2-leaflet'
 import PopupRegion from './PopupRegion.vue'
 import TooltipRegion from './TooltipRegion.vue'
@@ -50,15 +46,15 @@ export default {
     props: {
         geojson: {
             type: Object,
-            default: () => {},
+            default: () => ({}),
         },
         wrapStyle: {
             type: Object,
-            default: () => {},
+            default: () => ({}),
         },
         wrapStyleHover: {
             type: Object,
-            default: () => {},
+            default: () => ({}),
         },
     },
     data: function() {
@@ -69,10 +65,44 @@ export default {
 
         }
     },
-    computed: {
+    watch: {
+
+        geojson: function() {
+            //圖形將重建, 滑鼠移入須重新偵測
+            this.mouseIn = false
+        },
+
+        wrapStyle: function() {
+            this.changeStyle()
+        },
+
+        wrapStyleHover: function() {
+            this.changeStyle()
+        },
+
+        mouseIn: function() {
+            this.changeStyle()
+        },
 
     },
     methods: {
+
+        getStyle: function() {
+            //console.log('methods getStyle')
+
+            let vo = this
+
+            return vo.mouseIn ? vo.wrapStyleHover : vo.wrapStyle
+        },
+
+        changeStyle: function() {
+            //console.log('methods changeStyle')
+
+            let vo = this
+
+            vo.$refs.refGeojson.mapObject.setStyle(vo.getStyle)
+
+        },
 
         funClick: function(ev) {
             // console.log('methods funClick', ev)
@@ -100,11 +130,6 @@ export default {
             let vo = this
 
             vo.mouseIn = true
-            if (iseobj(vo.wrapStyleHover)) {
-                let layer = ev.target
-                layer.setStyle(vo.wrapStyleHover)
-                // console.log('funMouseEnter wrapStyleHover', vo.wrapStyleHover)
-            }
 
             //openTooltip
             try {
@@ -122,11 +147,6 @@ export default {
             let vo = this
 
             vo.mouseIn = false
-            if (iseobj(vo.wrapStyle)) {
-                let layer = ev.target
-                layer.setStyle(vo.wrapStyle)
-                // console.log('funMouseLeave wrapStyle', vo.wrapStyle)
-            }
 
             //closeTooltip
             try {

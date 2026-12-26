@@ -176,6 +176,7 @@
     el: "#app",
 
     data: function() {
+      let vo = this;
       let pts2 = [
         [24.2, 121.27],
         [23.9, 120.97]
@@ -211,8 +212,7 @@
         }
       ];
       return {
-        cloneDeep,
-        pointSets: cloneDeep(pointSets),
+        pointSets: vo.cloneDeep(pointSets),
         pts2,
         pts3,
         opt: {
@@ -231,6 +231,10 @@
       }
     },
     methods: {
+      cloneDeep: function(v) {
+        //須置於元件內: 產生之範例頁不含模組層之函數
+        return JSON.parse(JSON.stringify(v));
+      },
       showOptJson: function() {
         let vo = this;
         jv(vo.opt, document.querySelector("#optjson"), { expanded: true });

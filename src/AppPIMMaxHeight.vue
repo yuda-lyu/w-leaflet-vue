@@ -106,7 +106,7 @@ export default {
                                 latLng: [23.00, 120.87],
                             },
                         ],
-                        visiCle: false,
+                        visible: false,
                     },
                     {
                         title: 'pointSet D',
@@ -123,7 +123,7 @@ export default {
                                 latLng: [23.00, 120.87],
                             },
                         ],
-                        visiDle: false,
+                        visible: false,
                     },
                     {
                         title: 'pointSet E',
@@ -140,7 +140,7 @@ export default {
                                 latLng: [23.00, 120.87],
                             },
                         ],
-                        visiEle: false,
+                        visible: false,
                     },
                 ],
             },

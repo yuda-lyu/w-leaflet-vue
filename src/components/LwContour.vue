@@ -28,6 +28,7 @@
 
 <script>
 import map from 'lodash-es/map.js'
+import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import oc from 'wsemi/src/color.mjs'
@@ -135,22 +136,45 @@ export default {
             //points
             let points = vo.points
 
-            //polygonSets
-            let opt = {
+            //calc, 無法計算者為null: 點數不足而無法建立三角網格者會拋錯, 其他無法計算者則回傳帶err之物件
+            let calc = (opt) => {
+                try {
+                    let r = calcContours(points, opt)
+                    return isarr(r) ? r : null
+                }
+                catch (err) {
+                    return null
+                }
+            }
+
+            //polygonSets, 無法計算者視為無色帶, 由使用端警告
+            let polygonSets = calc({
                 containInner: vo.polygonsContainInner,
                 clipInner: vo.polygonsClipInner,
                 clipOuter: vo.polygonClipOuter,
                 thresholds: vo.thresholds,
-            }
-            let polygonSets = calcContours(points, opt)
+            })
             // console.log('polygonSets',  cloneDeep(polygonSets))
+
+            //fail, 無法計算之原因: 只給points亦算不出者為points, 否則為門檻值或裁切
+            let fail = ''
+            if (polygonSets === null) {
+                fail = calc({}) === null ? 'points' : 'opt'
+                polygonSets = []
+            }
+
+            //errColor, 使用端顏色函數所拋之第一個錯誤
+            let errColor = null
+            let onError = (err) => {
+                errColor = errColor || err
+            }
 
             //add style and event
             polygonSets = map(polygonSets, (polygonSet, k) => {
                 // console.log(k, 'polygonSet', polygonSet)
 
                 //color
-                let color = vo.getColor(k, polygonSets.length - 1, polygonSet)
+                let color = vo.getColor(k, polygonSets.length - 1, polygonSet, onError)
                 // console.log('color', color)
 
                 //lineColor
@@ -245,7 +269,7 @@ export default {
             // console.log('polygonSets for use', cloneDeep(polygonSets))
 
             //triggerEvent
-            vo.triggerEvent('refresh', { polygonSets })
+            vo.triggerEvent('refresh', { polygonSets, fail, errColor })
 
             return polygonSets
         },
@@ -253,7 +277,7 @@ export default {
     },
     methods: {
 
-        getColor: function (k, n, polygonSet) {
+        getColor: function (k, n, polygonSet, onError) {
             // console.log('methods getColor', k, n, polygonSet)
 
             let vo = this
@@ -267,16 +291,21 @@ export default {
                 _c = vo.funColor(1)
             }
 
-            //c
+            //c, 使用端之函數拋錯者取預設, 不可於繪製途中拋出而使整個元件停止繪製
             let c = ''
             if (isfun(vo.funGetColor)) {
-                c = vo.funGetColor({
-                    defaultColor: _c,
-                    k,
-                    n,
-                    polygonSet,
-                    // thresholds: vo.thresholds,
-                })
+                try {
+                    c = vo.funGetColor({
+                        defaultColor: _c,
+                        k,
+                        n,
+                        polygonSet,
+                        // thresholds: vo.thresholds,
+                    })
+                }
+                catch (err) {
+                    onError(err)
+                }
             }
             if (!isestr(c)) {
                 c = _c

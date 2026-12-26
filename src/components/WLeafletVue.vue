@@ -9,12 +9,12 @@
         <!-- 得要關閉zoomControl, 改由l-control-zoom處理才能改位置 -->
         <l-map
             ref="lmap"
-            :zoom="zoom"
+            :zoom="viewInit.zoom"
             :min-zoom="zoomRange.min"
             :max-zoom="zoomRange.max"
-            :center="center"
+            :center="viewInit.center"
             :options="{
-                preferCanvas: true, //若開啟會導致geojson無法偵測mouseout事件, 但因geojson的滑鼠進入出偵測不夠平滑, 會過多觸發導致閃爍, 故geojson預設滑鼠進入與離開樣式皆相同
+                preferCanvas: true, //圖徵皆畫於同一畫布, 數量多時較快; 滑鼠移入與移出之事件照常觸發
                 zoomControl: false,
                 attributionControl: false,
             }"
@@ -29,211 +29,228 @@
                 position="bottomleft"
             ></l-control-attribution>
 
+            <!-- 帶v-if之控制項各以固定存在之div包住: 控制項掛載後其元素即被移至地圖角落, 若直接為l-map之子節點,
+                 與底圖同時增減時Vue會以已移走之元素為插入位置而拋錯; 控制項不在div內, 不受display:none影響 -->
+
             <!-- 四向箭頭 -->
-            <l-control
-                :position="panelCompassRose.position"
-                v-if="panelCompassRose.show"
-            >
-                <div
-                    class="clsPanel"
-                    :style="{
-                        background:panelCompassRose.withPanel?panelBackgroundColor:'transparent',
-                        boxShadow:panelCompassRose.withPanel?'0 0 15px rgba(0,0,0,0.2)':'none',
-                    }"
+            <div style="display:none;">
+                <l-control
+                    :position="panelCompassRose.position"
+                    v-if="panelCompassRose.show"
                 >
-                    <img
-                        :style="`width:${panelCompassRose.size}px; height:${panelCompassRose.size}px;`"
-                        :src="useIconCompassRose"
-                    />
-                </div>
-            </l-control>
+                    <div
+                        class="clsPanel"
+                        :style="{
+                            background:panelCompassRose.withPanel?panelBackgroundColor:'transparent',
+                            boxShadow:panelCompassRose.withPanel?'0 0 15px rgba(0,0,0,0.2)':'none',
+                        }"
+                    >
+                        <img
+                            :style="`width:${panelCompassRose.size}px; height:${panelCompassRose.size}px;`"
+                            :src="useIconCompassRose"
+                        />
+                    </div>
+                </l-control>
+            </div>
 
             <!-- 比例尺 -->
-            <l-control-scale
-                :position="panelScale.position"
-                :imperial="false"
-                v-if="panelScale.show"
-            ></l-control-scale>
+            <div style="display:none;">
+                <l-control-scale
+                    :position="panelScale.position"
+                    :imperial="false"
+                    v-if="panelScale.show"
+                ></l-control-scale>
+            </div>
 
             <!-- 縮放按鈕 -->
-            <l-control-zoom
-                :position="panelZoom.position"
-                v-if="panelZoom.show"
-            ></l-control-zoom>
+            <div style="display:none;">
+                <l-control-zoom
+                    :position="panelZoom.position"
+                    v-if="panelZoom.show"
+                ></l-control-zoom>
+            </div>
 
             <!-- 控制底圖圖層 -->
-            <l-control
-                :position="panelBaseMaps.position"
-                v-if="panelBaseMaps.show"
-            >
-                <div
-                    class="clsPanel"
-                    :style="{
-                        background:panelBackgroundColor,
-                        padding:'3px 8px',
-                    }"
+            <div style="display:none;">
+                <l-control
+                    :position="panelBaseMaps.position"
+                    v-if="panelBaseMaps.show && panelBaseMaps.baseMaps.length>0"
                 >
                     <div
-                        :style="{overflow:'auto',...panelBaseMaps.style}"
-                        @wheel="handleWheelPanelBaseMaps"
+                        class="clsPanel"
+                        :style="{
+                            background:panelBackgroundColor,
+                            padding:'3px 8px',
+                        }"
                     >
-                        <Radios
-                            :items.sync="panelBaseMaps.baseMaps"
-                            :keyValue="'visible'"
-                            :keyTitle="'name'"
-                            @update:items="reselectBaseMap"
-                        ></Radios>
+                        <div
+                            :style="{overflow:'auto',...panelBaseMaps.style}"
+                            @wheel="handleWheelPanelBaseMaps"
+                        >
+                            <Radios
+                                :items="panelBaseMaps.baseMaps"
+                                :keyValue="'visible'"
+                                :keyTitle="'name'"
+                                @select="selectBaseMap"
+                            ></Radios>
+                        </div>
                     </div>
-                </div>
-            </l-control>
+                </l-control>
+            </div>
 
             <!-- 控制數據圖層 -->
-            <l-control
-                :position="panelItems.position"
-                v-if="panelItems.show && items.length>0"
-            >
-                <div
-                    class="clsPanel"
-                    :style="{
-                        background:panelBackgroundColor,
-                        padding:'3px 8px',
-                    }"
+            <div style="display:none;">
+                <l-control
+                    :position="panelItems.position"
+                    v-if="panelItems.show && items.length>0"
                 >
                     <div
-                        :style="{overflow:'auto',...panelItems.style}"
-                        @wheel="handleWheelPanelItems"
+                        class="clsPanel"
+                        :style="{
+                            background:panelBackgroundColor,
+                            padding:'3px 8px',
+                        }"
                     >
-                        <Checkboxs
-                            :style="``"
-                            :items.sync="items"
-                            :keyValue="'visible'"
-                            :keyTitle="'name'"
-                            @update:items="updateItems"
-                        ></Checkboxs>
+                        <div
+                            :style="{overflow:'auto',...panelItems.style}"
+                            @wheel="handleWheelPanelItems"
+                        >
+                            <Checkboxs
+                                :style="``"
+                                :items="items"
+                                :keyValue="'visible'"
+                                :keyTitle="'name'"
+                                @toggle="toggleItem"
+                            ></Checkboxs>
+                        </div>
                     </div>
-                </div>
-            </l-control>
+                </l-control>
+            </div>
 
             <!-- 滑鼠座標顯示區 -->
-            <l-control
-                :position="panelLabels.position"
-                v-if="panelLabels.show"
-            >
-                <div
-                    class="clsPanel"
-                    :style="{
-                        background:panelBackgroundColor,
-                        padding:'3px 6px',
-                    }"
-                >
-                    <div :style="{overflow:'auto',...panelLabels.style}">
-
-                        <template v-if="panelLabels.title!==''">
-
-                            <div style="font-size:1.2rem; font-weight:bold; text-align:center;">
-                                <span>{{panelLabels.title}}</span>
-                            </div>
-
-                            <div style="border-top:1px solid #b9b9b9; margin:5px 0px;"></div>
-
-                        </template>
-
-                        <table>
-                            <tbody>
-                                <tr :key="kitem" v-for="(item,kitem) in panelLabels.useItems">
-                                    <td style="text-align:right;">{{panelLabels[item]}}</td>
-                                    <td> : </td>
-                                    <td>
-                                        {{
-                                            item==='lng' || item==='lat' ? showLoc[item] :
-                                            item==='zoom' ? zoom :
-                                            ''
-                                        }}
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                    </div>
-                </div>
-            </l-control>
-
-            <!-- 圖例區 -->
-            <l-control
-                :position="panelLegends.position"
-                v-if="panelLegends.show && countVisible(contourSets)>0"
-            >
-                <div
-                    class="clsPanel"
-                    :style="{background:panelBackgroundColor}"
+            <div style="display:none;">
+                <l-control
+                    :position="panelLabels.position"
+                    v-if="panelLabels.show"
                 >
                     <div
-                        :style="{display:'flex',alignItems:'flex-start',overflow:'auto',...panelLegends.style}"
-                        @wheel="handleWheelPanelLegends"
+                        class="clsPanel"
+                        :style="{
+                            background:panelBackgroundColor,
+                            padding:'3px 6px',
+                        }"
                     >
+                        <div :style="{overflow:'auto',...panelLabels.style}">
 
-                        <template
-                            v-for="(contourSet,kcontourSet) in contourSets"
-                        >
-                            <div
-                                style="white-space:nowrap;"
-                                :key="'contourSet:'+kcontourSet"
-                                v-if="contourSet.visible"
-                            >
-                                <div style="padding:4px 6px;">
+                            <template v-if="panelLabels.title!==''">
 
-                                    <div style="margin-bottom:5px;">
-                                        <div style="text-align:center;" v-html="contourSet.title"></div>
-                                        <div style="font-size:0.85rem; text-align:center;" v-html="contourSet.legendMsg"></div>
-                                    </div>
-
-                                    <table style="border-collapse:collapse;">
-                                        <tbody>
-                                            <tr
-                                                :key="'klegend:'+klegend"
-                                                v-for="(legend,klegend) in contourSet.legend"
-                                            >
-
-                                                <td style="height:18px; line-height:18px;">
-                                                    <span :style="`opacity:${legend.arrow?1:0};`">
-                                                        ▶
-                                                    </span>
-                                                </td>
-
-                                                <td :style="`background:${legend.color}; width:18px; height:18px;`">
-                                                </td>
-
-                                                <td style="padding-left:5px;"></td>
-
-                                                <td style="text-align:right; font-size:0.7rem; height:18px; line-height:18px;">
-                                                    <span v-html="legend.low"></span>
-                                                </td>
-
-                                                <td style="padding:0px 2px; text-align:center; font-size:0.7rem; height:18px; line-height:18px;">
-                                                    <span v-html="legend.delimiter"></span>
-                                                </td>
-
-                                                <td style="text-align:left; font-size:0.7rem; height:18px; line-height:18px;">
-                                                    <span v-html="legend.up"></span>
-                                                </td>
-
-                                                <td style="padding-left:3px;"></td>
-
-                                                <td style="text-align:left; font-size:0.7rem; height:18px; line-height:18px;">
-                                                    <span v-html="legend.textExt"></span>
-                                                </td>
-
-                                            </tr>
-                                        </tbody>
-                                    </table>
-
+                                <div style="font-size:1.2rem; font-weight:bold; text-align:center;">
+                                    <span>{{panelLabels.title}}</span>
                                 </div>
-                            </div>
-                        </template>
 
+                                <div style="border-top:1px solid #b9b9b9; margin:5px 0px;"></div>
+
+                            </template>
+
+                            <table>
+                                <tbody>
+                                    <tr :key="kitem" v-for="(item,kitem) in panelLabels.useItems">
+                                        <td style="text-align:right;">{{panelLabels[item]}}</td>
+                                        <td> : </td>
+                                        <td>
+                                            {{
+                                                item==='lng' || item==='lat' ? showLoc[item] :
+                                                item==='zoom' ? zoom :
+                                                ''
+                                            }}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                        </div>
                     </div>
-                </div>
-            </l-control>
+                </l-control>
+            </div>
+
+            <!-- 圖例區 -->
+            <div style="display:none;">
+                <l-control
+                    :position="panelLegends.position"
+                    v-if="panelLegends.show && countVisible(contourSets)>0"
+                >
+                    <div
+                        class="clsPanel"
+                        :style="{background:panelBackgroundColor}"
+                    >
+                        <div
+                            :style="{display:'flex',alignItems:'flex-start',overflow:'auto',...panelLegends.style}"
+                            @wheel="handleWheelPanelLegends"
+                        >
+
+                            <template
+                                v-for="(contourSet,kcontourSet) in contourSets"
+                            >
+                                <div
+                                    style="white-space:nowrap;"
+                                    :key="'contourSet:'+kcontourSet"
+                                    v-if="contourSet.visible"
+                                >
+                                    <div style="padding:4px 6px;">
+
+                                        <div style="margin-bottom:5px;">
+                                            <div style="text-align:center;" v-html="contourSet.title"></div>
+                                            <div style="font-size:0.85rem; text-align:center;" v-html="contourSet.legendMsg"></div>
+                                        </div>
+
+                                        <table style="border-collapse:collapse;">
+                                            <tbody>
+                                                <tr
+                                                    :key="'klegend:'+klegend"
+                                                    v-for="(legend,klegend) in contourSet.legend"
+                                                >
+
+                                                    <td style="height:18px; line-height:18px;">
+                                                        <span :style="`opacity:${legend.arrow?1:0};`">
+                                                            ▶
+                                                        </span>
+                                                    </td>
+
+                                                    <td :style="`background:${legend.color}; width:18px; height:18px;`">
+                                                    </td>
+
+                                                    <td style="padding-left:5px;"></td>
+
+                                                    <td style="text-align:right; font-size:0.7rem; height:18px; line-height:18px;">
+                                                        <span v-html="legend.low"></span>
+                                                    </td>
+
+                                                    <td style="padding:0px 2px; text-align:center; font-size:0.7rem; height:18px; line-height:18px;">
+                                                        <span v-html="legend.delimiter"></span>
+                                                    </td>
+
+                                                    <td style="text-align:left; font-size:0.7rem; height:18px; line-height:18px;">
+                                                        <span v-html="legend.up"></span>
+                                                    </td>
+
+                                                    <td style="padding-left:3px;"></td>
+
+                                                    <td style="text-align:left; font-size:0.7rem; height:18px; line-height:18px;">
+                                                        <span v-html="legend.textExt"></span>
+                                                    </td>
+
+                                                </tr>
+                                            </tbody>
+                                        </table>
+
+                                    </div>
+                                </div>
+                            </template>
+
+                        </div>
+                    </div>
+                </l-control>
+            </div>
 
             <!-- tooltip顯示區 -->
             <l-layer-group style="white-space:normal;" ref="refTooltip"></l-layer-group>
@@ -244,7 +261,7 @@
                 v-for="(baseMap,kbaseMap) in panelBaseMaps.baseMaps"
             >
 
-                <!-- wms圖層(LWMSTileLayer) -->
+                <!-- wms圖層(LWMSTileLayer), 網址無效者(空字串)不建立圖層, 以下皆同 -->
                 <l-w-m-s-tile-layer
                     _layer-type="overlay"
                     _version="1.1.1"
@@ -260,7 +277,7 @@
                         CQL_FILTER: '',
                         ...baseMapSettings[kbaseMap].options,
                     }"
-                    v-if="baseMap.type==='wms' && baseMap.visible"
+                    v-if="baseMap.url!=='' && baseMap.type==='wms' && baseMap.visible"
                 ></l-w-m-s-tile-layer>
 
                 <!-- 向量圖層(maplibre style), 與圖磚型共用l-tile-layer, 只換建立圖層之函數; 須給key: type執行期變更時不可沿用另一種圖層, url變更時重建 -->
@@ -273,7 +290,7 @@
                     :zIndex="1+kbaseMap"
                     :visible="baseMap.visible"
                     :options="baseMapSettings[kbaseMap].options"
-                    v-if="baseMap.type==='style'"
+                    v-if="baseMap.url!=='' && baseMap.type==='style'"
                 ></l-tile-layer>
 
                 <!-- wmts圖層 -->
@@ -287,7 +304,7 @@
                     :visible="baseMap.visible"
                     :attribution="baseMapSettings[kbaseMap].attribution"
                     :options="baseMapSettings[kbaseMap].options"
-                    v-if="baseMap.type!=='wms' && baseMap.type!=='style'"
+                    v-if="baseMap.url!=='' && baseMap.type===''"
                 ></l-tile-layer>
 
             </l-layer-group>
@@ -302,7 +319,7 @@
                 <l-image-overlay
                     :url="imageSet.image.url"
                     :bounds="imageSet.bounds"
-                    _click="(ev)=>{clickImage(ev,imageSet,kimageSet,imageSets)}"
+                    v-if="imageSet.bounds"
                 ></l-image-overlay>
             </l-layer-group>
 
@@ -360,7 +377,7 @@
             >
 
                 <LwGeoJson
-                    :geojson="geojsonSet.geojson"
+                    :geojson="geojsonSet.useGeojson"
                     :wrapStyle="geojsonSet.style"
                     :wrapStyleHover="geojsonSet.styleHover"
                     @click="(ev)=>{clickGeojson(ev,geojsonSet,kgeojsonSet,geojsonSets)}"
@@ -386,7 +403,7 @@
 
             </l-layer-group>
 
-            <!-- 多邊形圖層 -->
+            <!-- 多邊形圖層, 圖徵之ref加前綴: 使用端所給之id可能與元件內部之ref同名 -->
             <l-layer-group
                 :key="'polygonSet:'+kpolygonSet"
                 :name="polygonSet.title"
@@ -394,9 +411,11 @@
                 v-for="(polygonSet,kpolygonSet) in polygonSets"
             >
                 <l-polygon
-                    :ref="polygonSet.id"
-                    :latLngs="polygonSet.latLngs"
+                    :ref="'feature:'+polygonSet.id"
+                    :latLngs="polygonSet.useLatLngs"
                     v-bind="polygonSet.style"
+                    @mouseenter="(ev)=>{ev.target.setStyle(polygonSet.styleHover)}"
+                    @mouseleave="(ev)=>{ev.target.setStyle(polygonSet.style)}"
                     @click="(ev)=>{clickPolygon(ev,polygonSet,kpolygonSet,polygonSets)}"
                 >
 
@@ -431,9 +450,11 @@
                 v-for="(polylineSet,kpolylineSet) in polylineSets"
             >
                 <l-polyline
-                    :ref="polylineSet.id"
-                    :latLngs="polylineSet.latLngs"
+                    :ref="'feature:'+polylineSet.id"
+                    :latLngs="polylineSet.useLatLngs"
                     v-bind="polylineSet.style"
+                    @mouseenter="(ev)=>{ev.target.setStyle(polylineSet.styleHover)}"
+                    @mouseleave="(ev)=>{ev.target.setStyle(polylineSet.style)}"
                     @click="(ev)=>{clickPolyline(ev,polylineSet,kpolylineSet,polylineSets)}"
                 >
 
@@ -474,13 +495,13 @@
 
                     <!-- 沒有指定zIndexOffset時, l-marker會因為重繪而更換z-index, 不能保證數據順序為展示順據 -->
                     <l-marker
-                        :ref="point.id"
+                        :ref="'feature:'+point.id"
                         :key="'point:'+kpoint"
-                        :latLng="point.latLng"
+                        :latLng="point.useLatLng"
                         :icon="point.icon"
                         :zIndexOffset="point.zIndexOffset"
                         @click="(ev)=>{clickPoint(ev,point,kpoint,pointSet,kpointSet,pointSets)}"
-                        v-if="point.type==='icon'"
+                        v-if="point.type==='icon' && point.useLatLng"
                     >
 
                         <TooltipPoint
@@ -511,12 +532,12 @@
 
                     <!-- l-circle-marker不支援zIndexOffset -->
                     <l-circle-marker
-                        :ref="point.id"
+                        :ref="'feature:'+point.id"
                         :key="'point:'+kpoint"
-                        :latLng="point.latLng"
+                        :latLng="point.useLatLng"
                         v-bind="point.style"
                         @click="(ev)=>{clickPoint(ev,point,kpoint,pointSet,kpointSet,pointSets)}"
-                        v-if="point.type==='circle'"
+                        v-if="point.type==='circle' && point.useLatLng"
                     >
 
                         <TooltipPoint
@@ -559,27 +580,30 @@ import map from 'lodash-es/map.js'
 import each from 'lodash-es/each.js'
 import size from 'lodash-es/size.js'
 import omit from 'lodash-es/omit.js'
+import find from 'lodash-es/find.js'
+import has from 'lodash-es/has.js'
+import join from 'lodash-es/join.js'
+import keys from 'lodash-es/keys.js'
+import pick from 'lodash-es/pick.js'
 import reverse from 'lodash-es/reverse.js'
 import filter from 'lodash-es/filter.js'
 import get from 'lodash-es/get.js'
-import set from 'lodash-es/set.js'
-import isNumber from 'lodash-es/isNumber.js'
 import isEqual from 'lodash-es/isEqual.js'
 import cloneDeep from 'lodash-es/cloneDeep.js'
+import mapValues from 'lodash-es/mapValues.js'
+import difference from 'lodash-es/difference.js'
 import sortBy from 'lodash-es/sortBy.js'
+import throttle from 'lodash-es/throttle.js'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isstr from 'wsemi/src/isstr.mjs'
-import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import isenum from 'wsemi/src/isenum.mjs'
 import ispint from 'wsemi/src/ispint.mjs'
-import isbol from 'wsemi/src/isbol.mjs'
-import isearr from 'wsemi/src/isearr.mjs'
-import isnum from 'wsemi/src/isnum.mjs'
-import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
-import debounce from 'wsemi/src/debounce.mjs'
 import domResize from 'w-component-vue/src/js/domResize.mjs'
 import 'leaflet/dist/leaflet.css'
 import { Icon } from 'leaflet'
@@ -592,34 +616,73 @@ import PopupPoint from './PopupPoint.vue'
 import PopupRegion from './PopupRegion.vue'
 import TooltipPoint from './TooltipPoint.vue'
 import TooltipRegion from './TooltipRegion.vue'
-import uiRes from '../uiRes.mjs'
-import defBaseMaps from '../js/defBaseMaps.mjs'
 import normalizeZoom, { zoomRange } from '../js/normalizeZoom.mjs'
 import { getBaseMapSetting } from '../js/baseMapSetting.mjs'
+import pickBaseMaps from '../js/baseMapList.mjs'
+import { mergeIcon } from '../js/iconOpts.mjs'
+import { descLatLng, needLatLng, toLatLng } from '../js/latLng.mjs'
+import createMapMover from '../js/mapMover.mjs'
+import readPanel from '../js/panelOpts.mjs'
+import { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, normPointSet, normPoint } from '../js/setOpts.mjs'
 import createVectorLayer from '../js/vectorLayer.mjs'
 
 
+//改變資料後延遲重建之毫秒數, 自第一次改變起算: 父層持續重繪而每次皆給新物件者, 亦須於此時間後更新
+let msDelay = 300
+
+
+//各鍵無效時之說明, 鍵為集合內之鍵名; 警告不含輸入值
+let descNested = `must be nested arrays of points, each ${descLatLng.replace('must be ', '')}`
+let descBad = {
+    image: 'must be an object of a url, finite lngMin and lngMax, and latMin and latMax between -90 and 90, this image is skipped',
+    latLngs: `${descNested}, this set is skipped`,
+    geojson: 'must be a valid GeoJSON object, this set is skipped',
+    points: 'must be points from which contours can be calculated, this set is skipped',
+    gradient: 'must be an object of colors with keys between 0 and 1, the default colors are used',
+    getColor: 'must be a function, the default colors are used',
+    thresholds: 'must be an array of finite numbers, the thresholds are calculated automatically',
+    polygonClipOuter: `${descNested}, this key is ignored`,
+    polygonsClipInner: `${descNested}, this key is ignored`,
+    polygonsContainInner: `${descNested}, this key is ignored`,
+    url: 'must be a non-empty string, no layer is created for this base map',
+}
+
+
+//等值線之使用端函數拋錯時之處置
+let descThrow = {
+    getColor: 'the default color is used',
+    legendTextFormater: 'the original text is used',
+    legendTextExtra: 'the text is left empty',
+}
+
+
+//圖例文字可用者: 字串(可為空字串)或有限數
+function isText(v) {
+    return isstr(v) || isenum(v)
+}
+
+
 /**
- * @vue-prop {Object} opt 輸入資料設定物件
- * @vue-prop {Array} [opt.center=[23.5, 121.1]] 輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，預設[23.5, 121.1]
- * @vue-prop {Number} [opt.zoom=7] 輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，預設7
+ * @vue-prop {Object} opt 輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給
+ * @vue-prop {Array} [opt.center=[23.5, 121.1]] 輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵，預設[23.5, 121.1]
+ * @vue-prop {Number} [opt.zoom=7] 輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，預設7
  * @vue-prop {Object} [opt.panelBackgroundColor='rgba(255,255,255,0.95)'] 輸入各顯示資訊區背景顏色字串，預設'rgba(255,255,255,0.95)'
  * @vue-prop {Boolean} [opt.panelBaseMaps.show=true] 輸入是否顯示底圖選擇區布林值，預設true
- * @vue-prop {Array} [opt.panelBaseMaps.baseMaps=詳見程式碼] 輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上
- * @vue-prop {String} opt.panelBaseMaps.baseMaps[i].name 輸入第i個底圖的名稱字串，供面板清單顯示，不可重複
- * @vue-prop {String} opt.panelBaseMaps.baseMaps[i].url 輸入第i個底圖的連結字串，依type而異：未給type為圖磚網址樣板，支援{s}、{z}、{x}、{y}；'wms'為服務端點；'style'為MapLibre樣式檔(style JSON)網址
+ * @vue-prop {Array} [opt.panelBaseMaps.baseMaps=詳見程式碼] 輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上
+ * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].name=''] 輸入第i個底圖的名稱字串，供面板清單顯示，預設''
+ * @vue-prop {String} opt.panelBaseMaps.baseMaps[i].url 輸入第i個底圖的連結字串，未給或非有效字串則不顯示該底圖而保留其面板列，並於主控台警告，不影響其他底圖；依type而異：未給type為圖磚網址樣板，支援{s}、{z}、{x}、{y}；'wms'為服務端點；'style'為MapLibre樣式檔(style JSON)網址
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].type=''] 輸入第i個底圖的來源類型字串，未給代表圖磚，可為'wms'、'style'。'style'為向量底圖，需瀏覽器支援WebGL2，來源標示由服務帶入，attribution與maxzoom不生效，樣式內之球面投影、地形、天空與視角不套用；無法顯示時console.warn一則而資料圖層與面板照常可用，樣式檔或主要來源無法取得者(含單次下載滿30秒未完成)於3、10、30秒後各自動再試一次，其後於移動地圖(距上次嘗試滿30秒)時再試，尚未顯示成功者亦可再次點選該底圖立即重試。預設''
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].layers=''] 輸入第i個底圖(type為'wms')的圖層名稱字串，預設''
- * @vue-prop {Boolean} opt.panelBaseMaps.baseMaps[i].visible 輸入是否顯示第i個底圖布林值，未顯示者不下載圖資
- * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].opacity=1] 輸入第i個底圖的透明度數字(0~1)，預設1
+ * @vue-prop {Boolean} [opt.panelBaseMaps.baseMaps[i].visible=false] 輸入是否顯示第i個底圖布林值，未顯示者不下載圖資，預設false
+ * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].opacity=1] 輸入第i個底圖的透明度數字，須介於0至1，預設1
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].colorShade=''] 輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，預設''
  * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].maxzoom=null] 輸入第i個底圖(圖磚與WMS)服務之最大圖磚層級數字，地圖層級超出時以該級圖磚放大顯示，可給大於等於0之數字或數字字串，小數無條件捨去，其餘視為未給，預設null
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].attribution=null] 輸入第i個底圖(圖磚與WMS)的來源標示字串，可含HTML(顯示前會去除腳本等不安全內容，內容須由使用端自行確認來源)，該底圖顯示時列於地圖左下角，非有效字串視為未給，預設null
  * @vue-prop {String} [opt.panelBaseMaps.position='topleft'] 輸入底圖選擇區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'topleft'
- * @vue-prop {Number} [opt.panelBaseMaps.width=null] 輸入底圖選擇區寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelBaseMaps.maxWidth=null] 輸入底圖選擇區最大寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelBaseMaps.height=null] 輸入底圖選擇區高度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelBaseMaps.maxHeight=300] 輸入底圖選擇區最大高度數字，單位px，預設300
+ * @vue-prop {Number} [opt.panelBaseMaps.width=null] 輸入底圖選擇區寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelBaseMaps.maxWidth=null] 輸入底圖選擇區最大寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelBaseMaps.height=null] 輸入底圖選擇區高度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelBaseMaps.maxHeight=null] 輸入底圖選擇區最大高度數字，須大於等於0，單位px，預設null
  * @vue-prop {Boolean} [opt.panelBaseMaps.stopWheel=false] 輸入底圖選擇區當過高出現垂直捲軸時，是否可接收捲軸布林值，預設false
  * @vue-prop {Boolean} [opt.panelLabels.show=true] 輸入是否顯示地圖資訊區布林值，預設true
  * @vue-prop {String} [opt.panelLabels.position='topright'] 輸入地圖資訊區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'topright'
@@ -628,13 +691,13 @@ import createVectorLayer from '../js/vectorLayer.mjs'
  * @vue-prop {String} [opt.panelLabels.lat='Latitude'] 輸入地圖資訊區內標注緯度字串，預設'Latitude'
  * @vue-prop {String} [opt.panelLabels.zoom='Zoom'] 輸入地圖資訊區內標注顯示層級字串，預設'Zoom'
  * @vue-prop {Array} [opt.panelLabels.useItems=['lng','lat','zoom']] 輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，預設['lng','lat','zoom']
- * @vue-prop {Number} [opt.panelLabels.width=null] 輸入地圖資訊區寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelLabels.maxWidth=null] 輸入地圖資訊區最大寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelLabels.height=null] 輸入地圖資訊區高度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelLabels.maxHeight=null] 輸入地圖資訊區最大高度數字，單位px，預設null
+ * @vue-prop {Number} [opt.panelLabels.width=null] 輸入地圖資訊區寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelLabels.maxWidth=null] 輸入地圖資訊區最大寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelLabels.height=null] 輸入地圖資訊區高度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelLabels.maxHeight=null] 輸入地圖資訊區最大高度數字，須大於等於0，單位px，預設null
  * @vue-prop {Boolean} [opt.panelCompassRose.show=false] 輸入是否顯示玫瑰羅盤區布林值，預設false
  * @vue-prop {String} [opt.panelCompassRose.position='topright'] 輸入玫瑰羅盤區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'topright'
- * @vue-prop {Number} [opt.panelCompassRose.size=120] 輸入玫瑰羅盤區尺寸(長寬)數字，單位px，預設120
+ * @vue-prop {Number} [opt.panelCompassRose.size=120] 輸入玫瑰羅盤區尺寸(長寬)數字，須大於等於0，單位px，預設120
  * @vue-prop {Boolean} [opt.panelCompassRose.withPanel=false] 輸入是否顯示玫瑰羅盤區底部面板布林值，預設false
  * @vue-prop {String} [opt.panelCompassRose.iconSrcLight=詳見程式碼] 輸入淺色系玫瑰羅盤圖標來源字串，可使用base64格式或網址，預設值詳見程式碼
  * @vue-prop {String} [opt.panelCompassRose.iconSrcDark=詳見程式碼] 輸入深色係玫瑰羅盤圖標來源字串，可使用base64格式或網址，預設值詳見程式碼
@@ -642,104 +705,120 @@ import createVectorLayer from '../js/vectorLayer.mjs'
  * @vue-prop {Boolean} [opt.panelZoom.show=true] 輸入是否顯示縮放按鈕區布林值，預設true
  * @vue-prop {String} [opt.panelZoom.position='bottomleft'] 輸入縮放按鈕區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'bottomleft'
  * @vue-prop {Boolean} [opt.panelScale.show=true] 輸入是否顯示比例尺區布林值，預設true
- * @vue-prop {String} [opt.panelScale.position='bottomleft'] 輸入比例尺區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'bottomleft'
- * @vue-prop {Boolean} [opt.panelItems.show=true] 輸入圖層顯隱切換區是否顯示布林值，預設true
- * @vue-prop {String} [opt.panelItems.position='bottomright'] 輸入圖層顯隱切換區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'bottomright'
- * @vue-prop {Number} [opt.panelItems.width=null] 輸入圖層顯隱切換區寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelItems.maxWidth=null] 輸入圖層顯隱切換區最大寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelItems.height=null] 輸入圖層顯隱切換區高度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelItems.maxHeight=null] 輸入圖層顯隱切換區最大高度數字，單位px，預設null
+ * @vue-prop {String} [opt.panelScale.position='bottomright'] 輸入比例尺區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'bottomright'
+ * @vue-prop {Boolean} [opt.panelItems.show=true] 輸入圖層顯隱切換區是否顯示布林值，各列之顯隱與各集合之visible同步，切換後寫回該集合之visible，預設true
+ * @vue-prop {String} [opt.panelItems.position='topleft'] 輸入圖層顯隱切換區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'topleft'
+ * @vue-prop {Number} [opt.panelItems.width=null] 輸入圖層顯隱切換區寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelItems.maxWidth=null] 輸入圖層顯隱切換區最大寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelItems.height=null] 輸入圖層顯隱切換區高度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelItems.maxHeight=null] 輸入圖層顯隱切換區最大高度數字，須大於等於0，單位px，預設null
  * @vue-prop {Boolean} [opt.panelItems.stopWheel=false] 輸入圖層顯隱切換區當過高出現垂直捲軸時，是否可接收捲軸布林值，預設false
  * @vue-prop {Boolean} [opt.panelLegends.show=true] 輸入是否顯示圖例區布林值，預設true
  * @vue-prop {String} [opt.panelLegends.position='bottomright'] 輸入圖例區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'bottomright'
- * @vue-prop {Number} [opt.panelLegends.width=null] 輸入圖例區寬度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelLegends.maxWidth=300] 輸入圖例區最大寬度數字，單位px，預設300
- * @vue-prop {Number} [opt.panelLegends.height=null] 輸入圖例區高度數字，單位px，預設null
- * @vue-prop {Number} [opt.panelLegends.maxHeight=null] 輸入圖例區最大高度數字，單位px，預設null
+ * @vue-prop {Number} [opt.panelLegends.width=null] 輸入圖例區寬度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelLegends.maxWidth=300] 輸入圖例區最大寬度數字，須大於等於0，單位px，預設300
+ * @vue-prop {Number} [opt.panelLegends.height=null] 輸入圖例區高度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Number} [opt.panelLegends.maxHeight=null] 輸入圖例區最大高度數字，須大於等於0，單位px，預設null
  * @vue-prop {Array} [opt.pointSets=[]] 輸入點集合陣列，各元素為物件，預設[]
  * @vue-prop {String} [opt.pointSets[i].title=''] 輸入第i個點集合的標題字串，預設為''
  * @vue-prop {String} [opt.pointSets[i].msg=''] 輸入第i個點集合的說明字串，預設為''
- * @vue-prop {Number} [opt.pointSets[i].order=null] 輸入第i個點集合的排序用數字，預設null
+ * @vue-prop {Number} [opt.pointSets[i].order=null] 輸入第i個點集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
+ * @vue-prop {String} [opt.pointSets[i].type='circle'] 輸入第i個點集合的型式字串，可選'circle'(圓點)、'icon'(圖標)，預設'circle'
  * @vue-prop {String} [opt.pointSets[i].lineColor='rgba(255,255,255,1)'] 輸入第i個點集合的框線顏色字串，預設為'rgba(255,255,255,1)'
- * @vue-prop {Number} [opt.pointSets[i].lineWidth=1] 輸入第i個點集合的框線寬度數字，預設為1
+ * @vue-prop {Number} [opt.pointSets[i].lineWidth=1] 輸入第i個點集合的框線寬度數字，須大於等於0，單位px，預設為1
  * @vue-prop {String} [opt.pointSets[i].fillColor='rgba(0,150,255,0.65)'] 輸入第i個點集合的填充顏色字串，預設為'rgba(0,150,255,0.65)'
- * @vue-prop {Number} [opt.pointSets[i].size=10] 輸入第i個點集合的圖標尺寸數字，預設10
- * @vue-prop {String} [opt.pointSets[i].iconSrc=詳見程式碼] 輸入第i個點集合的顯示圖標來源字串，可使用base64格式或網址，預設為google map的點圖標，預設值詳見程式碼
- * @vue-prop {Array} [opt.pointSets[i].iconSize=[24,40]] 輸入第i個點集合的顯示圖標尺寸陣列，使用[寬,高]，長寬單位px，預設[24,40]
- * @vue-prop {Array} [opt.pointSets[i].iconAnchor=[iconSize[0]/2,iconSize[1]]] 輸入第i個點集合的顯示圖標的實際定位位置陣列，由圖標左上角代表實際定位點起算，往左移動為+x，往上移動為+y，x與y單位px，需給予[x,y]，預設[iconSize[0]/2,iconSize[1]]
- * @vue-prop {Array} [opt.pointSets[i].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，預設[0,-iconSize[1]/1.5]
+ * @vue-prop {Number} [opt.pointSets[i].size=10] 輸入第i個點集合的圓點半徑數字，須大於等於0，單位px，預設10
+ * @vue-prop {String} [opt.pointSets[i].iconSrc=詳見程式碼] 輸入第i個點集合的顯示圖標來源字串，可使用base64格式或網址，type為'icon'時使用；iconSrc、iconSize、iconAnchor三者皆須有效才使用自訂圖標，否則一律使用預設圖標，預設為google map的點圖標，預設值詳見程式碼
+ * @vue-prop {Array} [opt.pointSets[i].iconSize=[24,40]] 輸入第i個點集合的顯示圖標尺寸陣列，使用[寬,高]，長寬皆須大於0，單位px，任一無效則整個陣列視為未給，預設[24,40]
+ * @vue-prop {Array} [opt.pointSets[i].iconAnchor=[12,40]] 輸入第i個點集合的顯示圖標的實際定位位置陣列，由圖標左上角代表實際定位點起算，往左移動為+x，往上移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，使用自訂圖標時須給予，預設圖標為[12,40]
+ * @vue-prop {Array} [opt.pointSets[i].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-16]；圓點不使用此鍵，固定為[0,-size/1.5]
+ * @vue-prop {Array} [opt.pointSets[i].tooltipAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的圖標顯示tooltip時另加的指向位置陣列，格式同popupAnchor，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-40/3.5]；圓點不使用此鍵
  * @vue-prop {Boolean} [opt.pointSets[i].visible=true] 輸入是否顯示第i個點集合布林值，預設為true
  * @vue-prop {Array} [opt.pointSets[i].points=[]] 輸入第i個點集合的各點數據陣列，各元素為物件或為緯經度陣列，也就是[{p1},{p2},...]或是[[p1lat,p1lng],[p2lat,p2lng],...]，預設為[]
  * @vue-prop {String} [opt.pointSets[i].points[j].title=''] 輸入第i個點集合的第j個點的標題字串，預設為''
  * @vue-prop {String} [opt.pointSets[i].points[j].msg=''] 輸入第i個點集合的第j個點的說明字串，預設為''
- * @vue-prop {String} [opt.pointSets[i].points[j].lineColor='rgba(255,255,255,1)'] 輸入第i個點集合的第j個點的框線顏色字串，預設為'rgba(255,255,255,1)'
- * @vue-prop {Number} [opt.pointSets[i].points[j].lineWidth=1] 輸入第i個點集合的第j個點的框線寬度數字，預設為1
- * @vue-prop {String} [opt.pointSets[i].points[j].fillColor='rgba(0,150,255,0.65)'] 輸入第i個點集合的第j個點的填充顏色字串，預設為'rgba(0,150,255,0.65)'
- * @vue-prop {Number} [opt.pointSets[i].points[j].size=10] 輸入第i個點集合的第j個點的圖標尺寸數字，預設10
- * @vue-prop {Array} [opt.pointSets[i].points[j].latLng=[]] 輸入第i個點集合的第j個點的緯經度座標陣列，也就是給予[lat,lng]，預設[]
- * @vue-prop {String} [opt.pointSets[i].points[j].iconSrc=詳見程式碼] 輸入第i個點集合的第j個點的顯示圖標來源字串，可使用base64格式或網址，預設為google map的點圖標，預設值詳見程式碼
- * @vue-prop {Array} [opt.pointSets[i].points[j].iconSize=[24,40]] 輸入第i個點集合的第j個點的顯示圖標尺寸陣列，使用[寬,高]，長寬單位px，預設[24,40]
- * @vue-prop {Array} [opt.pointSets[i].points[j].iconAnchor=[iconSize[0]/2,iconSize[1]]] 輸入第i個點集合的第j個點的顯示圖標的實際定位位置陣列，由圖標左上角代表實際定位點起算，往左移動為+x，往上移動為+y，x與y單位px，需給予[x,y]，預設[iconSize[0]/2,iconSize[1]]
- * @vue-prop {Array} [opt.pointSets[i].points[j].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的第j個點的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，預設[0,-iconSize[1]/1.5]
+ * @vue-prop {String} [opt.pointSets[i].points[j].type=該集合之type] 輸入第i個點集合的第j個點的型式字串，可選'circle'、'icon'，未給或無效則沿用該集合之type
+ * @vue-prop {String} [opt.pointSets[i].points[j].lineColor=該集合之lineColor] 輸入第i個點集合的第j個點的框線顏色字串，未給或無效則沿用該集合之lineColor
+ * @vue-prop {Number} [opt.pointSets[i].points[j].lineWidth=該集合之lineWidth] 輸入第i個點集合的第j個點的框線寬度數字，須大於0，單位px，未給或無效則沿用該集合之lineWidth
+ * @vue-prop {String} [opt.pointSets[i].points[j].fillColor=該集合之fillColor] 輸入第i個點集合的第j個點的填充顏色字串，未給或無效則沿用該集合之fillColor
+ * @vue-prop {Number} [opt.pointSets[i].points[j].size=該集合之size] 輸入第i個點集合的第j個點的圓點半徑數字，須大於0，單位px，未給或無效則沿用該集合之size
+ * @vue-prop {String|Number} [opt.pointSets[i].points[j].id='pointSet-i-point-j'] 輸入第i個點集合的第j個點的識別字串或數字，供popupFeatureById等指定該點，空字串與其他型別則取預設；折線與多邊形集合亦可給id，預設為'polylineSet-i'與'polygonSet-i'
+ * @vue-prop {Number} [opt.pointSets[i].points[j].zIndexOffset=null] 輸入第i個點集合的第j個點的疊放次序調整數字，值較大者在上，type為'icon'時使用，預設null
+ * @vue-prop {Array} [opt.pointSets[i].points[j].latLng=[]] 輸入第i個點集合的第j個點的緯經度座標陣列，也就是給予[lat,lng]，lat須介於-90至90，可為數字字串；未給者不顯示，無效者不顯示並於主控台警告(每個集合合計一則)，皆不影響其他點，預設[]
+ * @vue-prop {String} [opt.pointSets[i].points[j].iconSrc=詳見程式碼] 輸入第i個點集合的第j個點的顯示圖標來源字串，可使用base64格式或網址，type為'icon'時使用；iconSrc、iconSize、iconAnchor三者皆須有效才使用自訂圖標，否則一律使用預設圖標；未給或無效之鍵各自沿用該集合之值，預設為google map的點圖標，預設值詳見程式碼
+ * @vue-prop {Array} [opt.pointSets[i].points[j].iconSize=[24,40]] 輸入第i個點集合的第j個點的顯示圖標尺寸陣列，使用[寬,高]，長寬皆須大於0，單位px，任一無效則整個陣列視為未給，預設[24,40]
+ * @vue-prop {Array} [opt.pointSets[i].points[j].iconAnchor=[12,40]] 輸入第i個點集合的第j個點的顯示圖標的實際定位位置陣列，由圖標左上角代表實際定位點起算，往左移動為+x，往上移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，使用自訂圖標時須給予，預設圖標為[12,40]
+ * @vue-prop {Array} [opt.pointSets[i].points[j].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的第j個點的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-16]；圓點不使用此鍵，固定為[0,-size/1.5]
+ * @vue-prop {Array} [opt.pointSets[i].points[j].tooltipAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的第j個點的圖標顯示tooltip時另加的指向位置陣列，格式同popupAnchor，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-40/3.5]；圓點不使用此鍵
  * @vue-prop {Function} [opt.pointSetsClick=function(){}] 輸入全域點集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
  * @vue-prop {Array} [opt.polylineSets=[]] 輸入折線集合陣列，各元素為物件，預設[]
  * @vue-prop {String} [opt.polylineSets[i].title=''] 輸入第i個折線集合的標題字串，預設為''
  * @vue-prop {String} [opt.polylineSets[i].msg=''] 輸入第i個折線集合的說明字串，預設為''
- * @vue-prop {Number} [opt.polylineSets[i].order=null] 輸入第i個折線集合的排序用數字，預設null
+ * @vue-prop {Number} [opt.polylineSets[i].order=null] 輸入第i個折線集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
  * @vue-prop {String} [opt.polylineSets[i].lineColor='rgba(0,150,255,1)'] 輸入第i個折線集合的框線顏色字串，預設為'rgba(0,150,255,1)'
- * @vue-prop {String} [opt.polylineSets[i].lineColorHover='rgba(0,150,255,1)'] 輸入滑鼠移入時第i個折線集合的框線顏色字串，預設為'rgba(0,150,255,1)'
- * @vue-prop {Number} [opt.polylineSets[i].lineWidth=3] 輸入第i個折線集合的框線寬度數字，預設為3
- * @vue-prop {Number} [opt.polylineSets[i].lineWidthHover=3] 輸入滑鼠移入時第i個折線集合的框線寬度數字，預設為3
- * @vue-prop {Array} [opt.polylineSets[i].latLngs=[]] 輸入第i個折線集合的數據陣列，可使用polyline或multiPolyline，各點座標為緯經度，預設[]
+ * @vue-prop {String} [opt.polylineSets[i].lineColorHover=lineColor] 輸入滑鼠移入時第i個折線集合的框線顏色字串，未給或無效則同lineColor
+ * @vue-prop {Number} [opt.polylineSets[i].lineWidth=3] 輸入第i個折線集合的框線寬度數字，須大於等於0，單位px，預設為3
+ * @vue-prop {Number} [opt.polylineSets[i].lineWidthHover=lineWidth] 輸入滑鼠移入時第i個折線集合的框線寬度數字，須大於等於0，單位px，未給或無效則同lineWidth
+ * @vue-prop {Array} [opt.polylineSets[i].latLngs=[]] 輸入第i個折線集合的數據陣列，可使用polyline或multiPolyline，各點座標為[lat,lng]，lat須介於-90至90，可為數字字串；任一頂點無效則不顯示該組而保留其面板列，並於主控台警告，不影響其他組，預設[]
  * @vue-prop {Function} [opt.polylineSetsClick=function(){}] 輸入全域折線集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
  * @vue-prop {Boolean} [opt.polylineSets[i].visible=true] 輸入是否顯示第i個折線集合布林值，預設為true
  * @vue-prop {Array} [opt.polygonSets=[]] 輸入多邊形集合陣列，各元素為物件，預設[]
  * @vue-prop {String} [opt.polygonSets[i].title=''] 輸入第i個多邊形集合的標題字串，預設為''
  * @vue-prop {String} [opt.polygonSets[i].msg=''] 輸入第i個多邊形集合的說明字串，預設為''
- * @vue-prop {Number} [opt.polygonSets[i].order=null] 輸入第i個多邊形集合的排序用數字，預設null
+ * @vue-prop {Number} [opt.polygonSets[i].order=null] 輸入第i個多邊形集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
  * @vue-prop {String} [opt.polygonSets[i].lineColor='rgba(0,150,255,1)'] 輸入第i個多邊形集合的框線顏色字串，預設為'rgba(0,150,255,1)'
- * @vue-prop {String} [opt.polygonSets[i].lineColorHover='rgba(0,150,255,1)'] 輸入滑鼠移入時第i個多邊形集合的框線顏色字串，預設為'rgba(0,150,255,1)'
- * @vue-prop {Number} [opt.polygonSets[i].lineWidth=3] 輸入第i個多邊形集合的框線寬度數字，預設為3
- * @vue-prop {Number} [opt.polygonSets[i].lineWidthHover=3] 輸入滑鼠移入時第i個多邊形集合的框線寬度數字，預設為3
+ * @vue-prop {String} [opt.polygonSets[i].lineColorHover=lineColor] 輸入滑鼠移入時第i個多邊形集合的框線顏色字串，未給或無效則同lineColor
+ * @vue-prop {Number} [opt.polygonSets[i].lineWidth=3] 輸入第i個多邊形集合的框線寬度數字，須大於等於0，單位px，預設為3
+ * @vue-prop {Number} [opt.polygonSets[i].lineWidthHover=lineWidth] 輸入滑鼠移入時第i個多邊形集合的框線寬度數字，須大於等於0，單位px，未給或無效則同lineWidth
  * @vue-prop {String} [opt.polygonSets[i].fillColor='rgba(0,150,255,0.25)'] 輸入第i個多邊形集合的填充顏色字串，預設為'rgba(0,150,255,0.25)'
- * @vue-prop {String} [opt.polygonSets[i].fillColorHover='rgba(0,150,255,0.25)'] 輸入滑鼠移入時第i個多邊形集合的填充顏色字串，預設為'rgba(0,150,255,0.25)'
- * @vue-prop {Array} [opt.polygonSets[i].latLngs=[]] 輸入第i個多邊形集合的數據陣列，可使用polygon或multiPolygon，各點座標為緯經度，預設[]
+ * @vue-prop {String} [opt.polygonSets[i].fillColorHover=fillColor] 輸入滑鼠移入時第i個多邊形集合的填充顏色字串，未給或無效則同fillColor
+ * @vue-prop {Array} [opt.polygonSets[i].latLngs=[]] 輸入第i個多邊形集合的數據陣列，可使用polygon或multiPolygon，各點座標為[lat,lng]，lat須介於-90至90，可為數字字串；任一頂點無效則不顯示該組而保留其面板列，並於主控台警告，不影響其他組，預設[]
  * @vue-prop {Function} [opt.polygonSetsClick=function(){}] 輸入全域多邊形集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
  * @vue-prop {Boolean} [opt.polygonSets[i].visible=true] 輸入是否顯示第i個多邊形集合布林值，預設為true
  * @vue-prop {Array} [opt.geojsonSets=[]] 輸入geojson集合陣列，各元素為物件，預設[]
  * @vue-prop {String} [opt.geojsonSets[i].title=''] 輸入第i個geojson集合的標題字串，預設為''
  * @vue-prop {String} [opt.geojsonSets[i].msg=''] 輸入第i個geojson集合的說明字串，預設為''
- * @vue-prop {Number} [opt.geojsonSets[i].order=null] 輸入第i個geojson集合的排序用數字，預設null
+ * @vue-prop {Number} [opt.geojsonSets[i].order=null] 輸入第i個geojson集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
  * @vue-prop {String} [opt.geojsonSets[i].lineColor='rgba(0,150,255,1)'] 輸入第i個geojson集合的框線顏色字串，預設為'rgba(0,150,255,1)'
- * @vue-prop {String} [opt.geojsonSets[i].lineColorHover='rgba(0,150,255,1)'] 輸入滑鼠移入時第i個geojson集合的框線顏色字串，預設為'rgba(0,150,255,1)'
- * @vue-prop {Number} [opt.geojsonSets[i].lineWidth=3] 輸入第i個geojson集合的框線寬度數字，預設為3
- * @vue-prop {Number} [opt.geojsonSets[i].lineWidthHover=3] 輸入滑鼠移入時第i個geojson集合的框線寬度數字，預設為3
+ * @vue-prop {String} [opt.geojsonSets[i].lineColorHover=lineColor] 輸入滑鼠移入時第i個geojson集合的框線顏色字串，未給或無效則同lineColor
+ * @vue-prop {Number} [opt.geojsonSets[i].lineWidth=3] 輸入第i個geojson集合的框線寬度數字，須大於等於0，單位px，預設為3
+ * @vue-prop {Number} [opt.geojsonSets[i].lineWidthHover=lineWidth] 輸入滑鼠移入時第i個geojson集合的框線寬度數字，須大於等於0，單位px，未給或無效則同lineWidth
  * @vue-prop {String} [opt.geojsonSets[i].fillColor='rgba(0,150,255,0.25)'] 輸入第i個geojson集合的填充顏色字串，預設為'rgba(0,150,255,0.25)'
- * @vue-prop {String} [opt.geojsonSets[i].fillColorHover='rgba(0,150,255,0.25)'] 輸入滑鼠移入時第i個geojson集合的填充顏色字串，預設為'rgba(0,150,255,0.25)'
- * @vue-prop {Object} [opt.geojsonSets[i].geojson={}] 輸入第i個geojson集合的數據物件，各點座標為緯經度，預設{}
+ * @vue-prop {String} [opt.geojsonSets[i].fillColorHover=fillColor] 輸入滑鼠移入時第i個geojson集合的填充顏色字串，未給或無效則同fillColor
+ * @vue-prop {Object} [opt.geojsonSets[i].geojson={}] 輸入第i個geojson集合的數據物件，各點座標依GeoJSON標準為[經度,緯度]；{}與null為不顯示，結構或座標無效則不顯示該組而保留其面板列，並於主控台警告，不影響其他組，預設{}
  * @vue-prop {Function} [opt.geojsonSetsClick=function(){}] 輸入全域geojson集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
  * @vue-prop {Boolean} [opt.geojsonSets[i].visible=true] 輸入是否顯示第i個geojson集合布林值，預設為true
  * @vue-prop {Array} [opt.contourSets=[]] 輸入等值線集合陣列，各元素為物件，預設[]
- * @vue-prop {Number} [opt.contourSets[i].order=null] 輸入第i個等值線集合的排序用數字，預設null
- * @vue-prop {Object} [opt.contourSets[i].gradient=詳見程式碼] 輸入第i個等值線集合的色階(color map)設定物件，鍵範圍0至1，值為對應之顏色，於各鍵之間則採用內插取色，預設值詳見程式碼
- * @vue-prop {Function} [opt.contourSets[i].getColor=null] 輸入第i個等值線集合的顏色函數，預設null
+ * @vue-prop {String} [opt.contourSets[i].title=''] 輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，預設為''
+ * @vue-prop {String} [opt.contourSets[i].msg=''] 輸入第i個等值線集合的說明字串，預設為''
+ * @vue-prop {Number} [opt.contourSets[i].order=null] 輸入第i個等值線集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
+ * @vue-prop {Object} [opt.contourSets[i].gradient=詳見程式碼] 輸入第i個等值線集合的色階(color map)設定物件，鍵範圍0至1，值為對應之顏色(具名色、#rrggbb、rgb、rgba、hsl等)，於各鍵之間則採用內插取色，首末兩鍵之外取該鍵之顏色；任一鍵或顏色無效則整個取預設並於主控台警告，預設值詳見程式碼
+ * @vue-prop {Function} [opt.contourSets[i].getColor=null] 輸入第i個等值線集合的顏色函數，傳入物件{ defaultColor, k, n, polygonSet }，defaultColor為由gradient所得之顏色，k為由低至高之色階序號(自0起算)，n為最末色階之序號，polygonSet為該色階之資料；須回傳顏色字串，回傳非有效字串或拋錯則取defaultColor(拋錯另於主控台警告)；給予非函數則取預設並警告，預設null
  * @vue-prop {String} [opt.contourSets[i].lineColor=''] 輸入第i個等值線集合的框線顏色字串，若不輸入則預設為gradient內插所得顏色，預設為''
  * @vue-prop {String} [opt.contourSets[i].lineColorHover=''] 輸入滑鼠移入時第i個等值線集合的框線顏色字串，若不輸入則預設為gradient內插所得顏色，預設為''
- * @vue-prop {Number} [opt.contourSets[i].lineWidth=1] 輸入第i個等值線集合的框線寬度數字，預設為1
- * @vue-prop {Number} [opt.contourSets[i].lineWidthHover=3] 輸入滑鼠移入時第i個等值線集合的框線寬度數字，預設為3
- * @vue-prop {Number} [opt.contourSets[i].fillOpacity=0.2] 輸入第i個等值線集合的填充透明度數字，預設為0.2
- * @vue-prop {Number} [opt.contourSets[i].fillOpacityHover=0.5] 輸入滑鼠移入時第i個等值線集合的填充透明度數字，預設為0.5
- * @vue-prop {Boolean} [opt.contourSets[i].changeStyleWhenHover=true] 輸入第i個等值線集合的是否使用滑鼠移入時切換style效果布林值，預設true
- * @vue-prop {Number} [opt.contourSets[i].legendNumDig=null] 輸入第i個等值線集合的對圖例內數字取小數位數，null代表不取，預設null
- * @vue-prop {Function} [opt.contourSets[i].legendTextFormater=null] 輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，可基於傳入資料回傳顯示文字或html內容，null代表不取，預設null
- * @vue-prop {Function} [opt.contourSets[i].legendTextExtra=null] 輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，預設null
- * @vue-prop {Array} [opt.contourSets[i].polygonClipOuter=[]] 輸入第i個等值線集合的剔除以外之多邊形(polygon，深度為2，例如[[p1lat,p1lng],[p2lat,p2lng],...])陣列，預設[]
- * @vue-prop {Array} [opt.contourSets[i].polygonsClipInner=[]] 輸入第i個等值線集合的剔除以內之複數多邊形(multi-polygon，深度為3，例如[[[p1lat,p1lng]],[[p2lat,p2lng]],...])陣列，預設[]
- * @vue-prop {Array} [opt.contourSets[i].polygonsContainInner=[]] 輸入第i個等值線集合的保留以內之複數多邊形(multi-polygon，深度為3，例如[[[p1lat,p1lng]],[[p2lat,p2lng]],...])陣列，預設[]
- * @vue-prop {Array} [opt.contourSets[i].thresholds=[]] 輸入第i個等值線集合的用等值線門檻值陣列，給予非有效陣列則使用自動計算各線門檻值，預設[]
- * @vue-prop {Array} [opt.contourSets[i].points=[]] 輸入第i個等值線集合的數據陣列，各點座標為緯經度，並自動基於三角網格技術計算等值線，預設[]
+ * @vue-prop {Number} [opt.contourSets[i].lineWidth=1] 輸入第i個等值線集合的框線寬度數字，須大於等於0，單位px，預設為1
+ * @vue-prop {Number} [opt.contourSets[i].lineWidthHover=3] 輸入滑鼠移入時第i個等值線集合的框線寬度數字，須大於等於0，單位px，預設為3
+ * @vue-prop {Number} [opt.contourSets[i].fillOpacity=0.2] 輸入第i個等值線集合的填充透明度數字，須介於0至1，預設為0.2
+ * @vue-prop {Number} [opt.contourSets[i].fillOpacityHover=0.5] 輸入滑鼠移入時第i個等值線集合的填充透明度數字，須介於0至1，預設為0.5
+ * @vue-prop {Boolean} [opt.contourSets[i].changeStyleWhenHover=true] 輸入第i個等值線集合的是否使用滑鼠移入時切換style效果布林值，非布林值則取預設，預設true
+ * @vue-prop {Number} [opt.contourSets[i].legendNumDig=null] 輸入第i個等值線集合的對圖例內數字取小數位數，須為0至100之整數，null代表不取，預設null
+ * @vue-prop {Function} [opt.contourSets[i].legendTextFormater=null] 輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之文字、html內容或數字，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null
+ * @vue-prop {Function} [opt.contourSets[i].legendTextExtra=null] 輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳文字、html內容或數字，其餘與拋錯者(另於主控台警告)不顯示，預設null
+ * @vue-prop {String} [opt.contourSets[i].legendMsg=''] 輸入第i個等值線集合於圖例標題下之說明文字或html內容字串，預設''
+ * @vue-prop {Array} [opt.contourSets[i].polygonClipOuter=[]] 輸入第i個等值線集合的剔除以外之多邊形(polygon，深度為2，例如[[p1lat,p1lng],[p2lat,p2lng],...])陣列，頂點可為數字字串，任一頂點無效則視為未給並於主控台警告，預設[]
+ * @vue-prop {Array} [opt.contourSets[i].polygonsClipInner=[]] 輸入第i個等值線集合的剔除以內之複數多邊形(multi-polygon，深度為3，例如[[[p1lat,p1lng]],[[p2lat,p2lng]],...])陣列，無效之處置同polygonClipOuter，預設[]
+ * @vue-prop {Array} [opt.contourSets[i].polygonsContainInner=[]] 輸入第i個等值線集合的保留以內之複數多邊形(multi-polygon，深度為3，例如[[[p1lat,p1lng]],[[p2lat,p2lng]],...])陣列，無效之處置同polygonClipOuter，預設[]
+ * @vue-prop {Array} [opt.contourSets[i].thresholds=[]] 輸入第i個等值線集合的用等值線門檻值陣列，各元素為有限數或數字字串，不須依序給予；給予空陣列則自動計算各線門檻值，任一元素無效亦同並於主控台警告，預設[]
+ * @vue-prop {Array} [opt.contourSets[i].points=[]] 輸入第i個等值線集合的數據陣列，各元素為[緯度,經度,數值]，並自動基於三角網格技術計算等值線；夾雜之無效點自動剔除，無法計算者(如有效點不足3點、數值皆相同，或所給之門檻值、裁切多邊形與數據無交集)不顯示色帶而保留其面板列，並於主控台警告，不影響其他圖層，預設[]
  * @vue-prop {Function} [opt.contourSetsClick=function(){}] 輸入全域等值線集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
- * @vue-prop {Boolean} [opt.contourSets[i].visible=true] 輸入是否顯示第i個等值線集合布林值，預設為true
+ * @vue-prop {Boolean} [opt.contourSets[i].visible=false] 輸入是否顯示第i個等值線集合布林值，預設為false
+ * @vue-prop {Array} [opt.imageSets=[]] 輸入影像集合陣列，各元素為物件，預設[]
+ * @vue-prop {String} [opt.imageSets[i].title=''] 輸入第i個影像集合的標題字串，預設為''
+ * @vue-prop {String} [opt.imageSets[i].msg=''] 輸入第i個影像集合的說明字串，預設為''
+ * @vue-prop {Number} [opt.imageSets[i].order=null] 輸入第i個影像集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
+ * @vue-prop {Object} [opt.imageSets[i].image={}] 輸入第i個影像集合的影像物件，含url(影像網址或base64字串)與四至lngMin、lngMax、latMin、latMax(經度為有限數，緯度介於-90至90，可為數字字串)，五者皆為必要，任一未給或無效則不顯示該影像而保留其面板列，並於主控台警告，不影響其他影像，預設{}
+ * @vue-prop {Boolean} [opt.imageSets[i].visible=false] 輸入是否顯示第i個影像集合布林值，預設為false
+ * @vue-event {Number} attrib-height - 左下角來源標示行之實際高度改變時送出，值為高度(px)，折行時為多行之高，初始即為0者不送，供疊在地圖上之自有面板讓位；處理函數內可直接改變其他元素之位置與尺寸，使該行之高度又改變者，於下一次重繪後再送出改變後之高度，每次重繪最多送一次，元件銷毀後不再送出
  */
 export default {
     directives: {
@@ -771,104 +850,76 @@ export default {
     props: {
         opt: {
             type: Object,
-            default: () => {},
+            default: () => ({}),
         },
     },
     data: function() {
         return {
 
-            dbcChangePointSets: debounce(),
-            dbcChangePolylineSets: debounce(),
-            dbcChangePolygonSets: debounce(),
-            dbcChangeGeojsonSets: debounce(),
-            dbcChangeContourSets: debounce(),
-            dbcChangeImageSets: debounce(),
-            dbcChangeItems: debounce(),
             wats: [],
 
-            center: [],
-            zoom: null,
+            viewInit: {}, //建立地圖時之center與zoom, 其後不再變更: l-map監看兩者而各自移動地圖, 會與mapMover互相中斷
+            center: [], //最近一次自opt取得或寫回opt之center
+            zoom: null, //最近一次自opt取得或寫回opt之zoom, 並供地圖資訊區顯示
             zoomRange: zoomRange, //層級可用範圍, 同時給予地圖(l-map之min-zoom與max-zoom)與changeOpt之正規化, 範圍只有一個出處
             panelBackgroundColor: '',
             panelCompassRose: {},
-            panelCompassRoseTemp: {},
             panelZoom: {},
-            panelZoomTemp: {},
             panelScale: {},
-            panelScaleTemp: {},
             panelBaseMaps: {},
             panelBaseMapsTemp: {},
             panelItems: {},
-            panelItemsTemp: {},
             panelLabels: {},
-            panelLabelsTemp: {},
             panelLegends: {},
-            panelLegendsTemp: {},
             showLoc: {
                 lat: '',
                 lng: '',
             },
 
             imageSets: [],
-            effImageSetsTemp: [],
-
             pointSets: [],
-            effPointSetsTemp: [],
-
             polylineSets: [],
-            effPolylineSetsTemp: [],
-
             polygonSets: [],
-            effPolygonSetsTemp: [],
-
             geojsonSets: [],
-            effGeojsonSetsTemp: [],
-
             contourSets: [],
-            effContourSetsTemp: [],
 
             items: [],
         }
+    },
+    beforeCreate: function() {
+        //不需響應之內部狀態, 於此建立而不放data: 資料量大時不必逐一監看
+
+        let vo = this
+
+        vo.mover = null //地圖之移動, 見mapMover
+        vo.setsEff = {} //各型集合上次處理之內容(不含visible)
+        vo.visibles = {} //各型集合內無法寫回visible者之顯隱, 見getVisibles
+        vo.bads = {} //各型集合與底圖各筆已警告之訊息, 見warnBad
+
+        //各型集合各自延遲重建, 已排定者不因再次改變而重新計時, 執行時讀當下之opt
+        vo.runs = mapValues(visibleDef, (v, type) => {
+            return throttle(() => vo.changeSets(type), msDelay, { leading: false })
+        })
+
+    },
+    created: function() {
+        // console.log('created')
+
+        let vo = this
+
+        //opt之各集合另行監看, 此處不讀取而不重複走訪其資料
+        vo.wats.push(vo.$watch(() => pick(vo.opt, difference(keys(vo.opt), keys(visibleDef))), () => {
+            vo.changeOpt()
+        }, { immediate: true, deep: true }))
+
     },
     mounted: function() {
         // console.log('mounted')
 
         let vo = this
 
-        //wo
-        let wo = {
-            immediate: true,
-            deep: true,
-        }
-
-        each(['imageSets', 'imageSetsPopup'], (v) => {
-            let wat = vo.$watch(`opt.${v}`, vo.changeImageSetsDebounce, wo)
-            vo.wats.push(wat)
-        })
-
-        each(['pointSets', 'pointSetsClick'], (v) => {
-            let wat = vo.$watch(`opt.${v}`, vo.changePointSetsDebounce, wo)
-            vo.wats.push(wat)
-        })
-
-        each(['polylineSets', 'polylineSetsClick'], (v) => {
-            let wat = vo.$watch(`opt.${v}`, vo.changePolylineSetsDebounce, wo)
-            vo.wats.push(wat)
-        })
-
-        each(['polygonSets', 'polygonSetsClick'], (v) => {
-            let wat = vo.$watch(`opt.${v}`, vo.changePolygonSetsDebounce, wo)
-            vo.wats.push(wat)
-        })
-
-        each(['geojsonSets', 'geojsonSetsClick'], (v) => {
-            let wat = vo.$watch(`opt.${v}`, vo.changeGeojsonSetsDebounce, wo)
-            vo.wats.push(wat)
-        })
-
-        each(['contourSets', 'contourSetsClick'], (v) => {
-            let wat = vo.$watch(`opt.${v}`, vo.changeContourSetsDebounce, wo)
-            vo.wats.push(wat)
+        each(visibleDef, (v, type) => {
+            vo.wats.push(vo.$watch(`opt.${type}`, vo.runs[type], { immediate: true, deep: true }))
         })
 
     },
@@ -882,21 +933,17 @@ export default {
             wat()
         })
 
-    },
-    watch: {
-        'opt': {
-            handler(value) {
-                // console.log('opt handler', cloneDeep(value))
+        //cancel, 已排定之重建
+        each(vo.runs, (run) => {
+            run.cancel()
+        })
 
-                let vo = this
-
-                //changeOpt
-                vo.changeOpt()
-
-            },
-            immediate: true,
-            deep: true,
+        //stop, 子元件(含地圖)於此之後才移除
+        let mover = vo.getMover()
+        if (mover) {
+            mover.stop()
         }
+
     },
     computed: {
 
@@ -923,32 +970,20 @@ export default {
         useIconCompassRose: function() {
             let vo = this
 
+            //panel
+            let panel = vo.panelCompassRose
+
             //iconSrc
-            if (isestr(vo.panelCompassRose.iconSrc)) {
-                return vo.panelCompassRose.iconSrc
+            if (isestr(panel.iconSrc)) {
+                return panel.iconSrc
             }
 
-            //withPanel
-            if (vo.panelCompassRose.withPanel) {
-                if (isestr(vo.panelCompassRose.iconSrcDark)) {
-                    return vo.panelCompassRose.iconSrcDark
-                }
-                throw new Error(`invalid panelCompassRose.iconSrcDark`)
+            //有底部面板或底圖非深色者用深色圖標
+            if (panel.withPanel || vo.baseMapColorShade !== 'dark') {
+                return panel.iconSrcDark
             }
 
-            //baseMapColorShade
-            if (vo.baseMapColorShade === 'dark') {
-                if (isestr(vo.panelCompassRose.iconSrcLight)) {
-                    return vo.panelCompassRose.iconSrcLight
-                }
-                throw new Error(`invalid panelCompassRose.iconSrcLight`)
-            }
-            else {
-                if (isestr(vo.panelCompassRose.iconSrcDark)) {
-                    return vo.panelCompassRose.iconSrcDark
-                }
-                throw new Error(`invalid panelCompassRose.iconSrcDark`)
-            }
+            return panel.iconSrcLight
         },
 
         baseMapSettings: function() {
@@ -983,6 +1018,9 @@ export default {
             mapObject.invalidateSize()
             // console.log('invalidateSize')
 
+            //resume, 移動途中改變尺寸時動畫之終點會偏移, 須重新移動至目標
+            vo.getMover().resume()
+
         },
 
         watchCredit: function(mapObject) {
@@ -995,10 +1033,33 @@ export default {
             let elCredit = mapObject.attributionControl.getContainer()
             let elRight = elMap.querySelector('.leaflet-bottom.leaflet-right')
 
+            //sendHeight, 高度與上次所送者不同才送出attrib-height, 初始視為0
+            //以計時器延後: 處理函數若於ResizeObserver之回呼內改變其他元素尺寸, 瀏覽器會發出錯誤; 同一輪內多次改變亦只送最後一次
+            //送出後高度又與所送者不同, 為處理函數所致, 於下一次重繪後再檢查: 改回原高度者ResizeObserver不會再通知
+            let sent = 0
+            let timer = null
+            let frame = null
+            let stopped = false
+            let sendHeight = () => {
+                clearTimeout(timer)
+                timer = setTimeout(() => {
+                    let h = elCredit.offsetHeight
+                    if (h === sent) {
+                        return
+                    }
+                    sent = h
+                    vo.$emit('attrib-height', h)
+                    if (!stopped && elCredit.offsetHeight !== h) {
+                        frame = requestAnimationFrame(sendHeight)
+                    }
+                }, 0)
+            }
+
             //ob, 地圖較窄而兩者會重疊時, 右下角上移來源標示之高度, 不重疊時位置不變
             let ob = new ResizeObserver(() => {
                 let b = elCredit.offsetWidth + elRight.offsetWidth > elMap.clientWidth
                 elRight.style.marginBottom = b ? `${elCredit.offsetHeight}px` : ''
+                sendHeight()
             })
             each([elMap, elCredit, elRight], (el) => {
                 ob.observe(el)
@@ -1006,7 +1067,10 @@ export default {
 
             //push
             vo.wats.push(() => {
+                stopped = true
                 ob.disconnect()
+                clearTimeout(timer)
+                cancelAnimationFrame(frame)
             })
 
         },
@@ -1050,8 +1114,38 @@ export default {
 
         },
 
-        reselectBaseMap: function() {
-            // console.log('methods reselectBaseMap')
+        changePanelBaseMaps: function() {
+            // console.log('methods changePanelBaseMaps')
+
+            let vo = this
+
+            //panelBaseMaps, 清單內之顯隱包含使用者已切換指定之底圖, 使用端未給清單時沿用
+            let { baseMaps, bads } = pickBaseMaps(vo.opt, vo.panelBaseMaps.baseMaps)
+            let panelBaseMaps = {
+                ...readPanel(vo.opt, 'panelBaseMaps'),
+                baseMaps,
+            }
+            // console.log('panelBaseMaps', panelBaseMaps)
+
+            //warnBads, 沿用現行清單者已警告過
+            if (bads) {
+                let give = vo.opt.panelBaseMaps.baseMaps
+                vo.keepBads('panelBaseMaps.baseMaps', size(give))
+                each(give, (v, k) => {
+                    vo.warnBads('panelBaseMaps.baseMaps', k, ['url'], bads.includes(k) ? ['url'] : [])
+                })
+            }
+
+            //check
+            if (!isEqual(vo.panelBaseMapsTemp, panelBaseMaps)) { //判斷外部給資料是否有變更
+                vo.panelBaseMaps = panelBaseMaps
+                vo.panelBaseMapsTemp = cloneDeep(panelBaseMaps)
+            }
+
+        },
+
+        selectBaseMap: function(ind) {
+            // console.log('methods selectBaseMap', ind)
 
             let vo = this
 
@@ -1060,6 +1154,20 @@ export default {
 
             //layers, 點選前已顯示之向量底圖
             let layers = filter(map(vo.$refs.refVectorLayers, 'mapObject'), (layer) => mapObject.hasLayer(layer))
+
+            //changePanelBaseMaps, opt之監看於下一個微任務才執行, 同一輪內先換清單再點選者須先套用新清單
+            vo.changePanelBaseMaps()
+
+            //check, 新清單較短
+            let baseMaps = vo.panelBaseMaps.baseMaps
+            if (ind >= size(baseMaps)) {
+                return
+            }
+
+            //單選
+            vo.panelBaseMaps.baseMaps = map(baseMaps, (v, k) => {
+                return { ...v, visible: k === ind }
+            })
 
             //nextTick, 待切換後仍顯示者即為再次點選, 先前無法顯示者會重新嘗試
             vo.$nextTick(() => {
@@ -1080,18 +1188,52 @@ export default {
             return i
         },
 
+        getMover: function() {
+            // console.log('methods getMover')
+
+            let vo = this
+
+            //mapObject
+            let mapObject = vo.getMapObject()
+
+            //create, 地圖建立後才有
+            if (!vo.mover && iseobj(mapObject)) {
+                vo.mover = createMapMover(mapObject)
+            }
+
+            return vo.mover
+        },
+
+        writeOpt: function(key, v) {
+            // console.log('methods writeOpt', key, v)
+
+            let vo = this
+
+            //強制修改外部opt數據, 否則因內部切換而外部數據沒變更時, 會無法偵測變動; opt可為null
+            if (isobj(vo.opt)) {
+                vo.opt[key] = v
+            }
+
+        },
+
         updateZoom: function(v) {
             // console.log('methods updateZoom', v)
 
             let vo = this
 
-            //check, 雙指縮放途中地圖為非整數層級, 寫回會被正規化為預設層級而套回地圖, 故待手勢結束回到整數層級才寫回
+            //check, 雙指縮放途中與使用端自行呼叫flyTo而被打斷者為非整數層級, 寫回會被正規化為預設層級而套回地圖, 故不寫回
             if (!ispint(v)) {
                 return
             }
 
-            vo.opt.zoom = v //強制修改外部opt數據, 否則因內部切換zoom而外部數據沒變更時, 會無法偵測zoom變動
-            vo.zoom = v //要更新內部zoom使地圖zoom數字能變更
+            //check, 移動途中不寫回, 到位後會再收到
+            if (vo.getMover().isMoving()) {
+                return
+            }
+
+            //zoom, 須先於寫回: changeOpt以此判斷是否由外部變更, 相同者不再移動地圖
+            vo.zoom = v
+            vo.writeOpt('zoom', v)
 
         },
 
@@ -1100,93 +1242,25 @@ export default {
 
             let vo = this
 
-            //check, 雙指縮放途中亦不寫回center: 寫回會使changeOpt呼叫panTo, 而Leaflet會將非整數層級取整並播放縮放動畫
-            if (!ispint(vo.getMapObject().getZoom())) {
+            //check, 移動、雙指縮放與拖曳途中不寫回, 到位後會再收到
+            if (vo.getMover().isMoving()) {
                 return
             }
 
             //zoom與center常會同時設定, 但外部變更時可能僅只有一個如zoom, 若內部有先變更另一個如center, 但此時外部數據的center沒變更的話, 就會導致外部給予zoom時又重傳舊的center進來, 造成使用者平移的操作被重設, 故center也需要由內部同步變更至外部
-
-            if (!isEqual(vo.opt.center, [v.lat, v.lng])) {
-                vo.opt.center = [v.lat, v.lng] //強制修改外部opt數據, 否則因內部切換center而外部數據沒變更時, 會無法偵測center變動
-                // vo.center = v //不修改內部center
+            //vo.center須先於寫回: changeOpt以此判斷是否由外部變更, 相同者不再移動地圖
+            let center = [v.lat, v.lng]
+            vo.center = center
+            if (!isEqual(get(vo, 'opt.center'), center)) {
+                vo.writeOpt('center', [...center])
             }
 
-        },
-
-        getIconParam: function(v) {
-            // console.log('methods getIconParam', v)
-
-            // let vo = this
-
-            //param
-            let iconSrc = get(v, 'iconSrc', null)
-            let iconSize = get(v, 'iconSize', null)
-            let iconAnchor = get(v, 'iconAnchor', null)
-            let popupAnchor = get(v, 'popupAnchor', null)
-            let tooltipAnchor = get(v, 'tooltipAnchor', null)
-
-            //eff
-            let eff = isestr(iconSrc) && isarr(iconSize) && size(iconSize) === 2 && isarr(iconAnchor) && size(iconAnchor) === 2 // && isarr(popupAnchor) && size(popupAnchor) === 2 && isarr(tooltipAnchor) && size(tooltipAnchor) === 2
-
-            return {
-                eff,
-                iconSrc,
-                iconSize,
-                iconAnchor,
-                popupAnchor,
-                tooltipAnchor,
-            }
-        },
-
-        getIcon: function(v) {
-            // console.log('methods getIcon', v)
-
-            let vo = this
-
-            //getIconParam
-            let r = vo.getIconParam(v)
-            // console.log('getIconParam r', r)
-
-            //check
-            if (!r.eff) {
-                let defIconSrc = uiRes.iconPoint
-                r.iconSrc = defIconSrc
-                r.iconSize = [24, 40]
-                r.iconAnchor = [r.iconSize[0] / 2, r.iconSize[1]] //圖左上角相對座標
-                r.popupAnchor = [0, -r.iconSize[1] / 2.5] //google預設icon
-                r.tooltipAnchor = [0, -r.iconSize[1] / 3.5] //google預設icon
-                // console.log('icon(default)', r)
-            }
-
-            //icon
-            let icon = new Icon({
-                iconUrl: r.iconSrc,
-                iconSize: r.iconSize,
-                iconAnchor: r.iconAnchor,
-                popupAnchor: r.popupAnchor,
-                tooltipAnchor: r.tooltipAnchor,
-            })
-            // console.log('icon', icon, r.eff)
-
-            return {
-                eff: r.eff,
-                icon,
-            }
         },
 
         changeOpt: function() {
             // console.log('methods changeOpt')
 
             let vo = this
-
-            //mapObject
-            let mapObject = vo.getMapObject()
-
-            // //check //因初始化無mapObject不能事先檢測與跳出, 只能於用到再檢測
-            // if (!iseobj(mapObject)) {
-            //     return
-            // }
 
             //panelBackgroundColor
             let panelBackgroundColor = get(vo, 'opt.panelBackgroundColor', null)
@@ -1197,37 +1271,27 @@ export default {
 
             //zoom
             let zoom = normalizeZoom(get(vo, 'opt.zoom', null)) //非正整數取預設值, 並夾於可用範圍
-
-            //check
-            if (!isEqual(vo.zoom, zoom)) {
-
-                //update
-                vo.zoom = zoom
-
-                // //setZoom, 不會有像修改center的問題, 故不使用setZoom
-                // if (iseobj(mapObject)) {
-                //     mapObject.setZoom(zoom)
-                // }
-
-            }
+            let bZoom = vo.zoom !== zoom
 
             //center
             let center = get(vo, 'opt.center', null)
-            let ckCenter = isarr(center) && size(center) === 2 && isNumber(get(center, 0)) && isNumber(get(center, 1))
-            if (!ckCenter) {
-                center = [23.5, 121.1]
-            }
-            center = cloneDeep(center) //一定要cloneDeep使陣列記憶體與外部拖勾, 要不然更新center時就會觸發外部opt記憶體變更而被watch到, 進而導致無限觸發事件
+            center = (size(center) === 2 && toLatLng(center)) || [23.5, 121.1]
+            let bCenter = !isEqual(vo.center, center)
 
-            //check
-            if (!isEqual(vo.center, center)) {
+            //check, 由地圖寫回opt者兩者皆同而不移動
+            if (bZoom || bCenter) {
 
                 //update
+                vo.zoom = zoom
                 vo.center = center
 
-                //panTo, 因為由外部更改center座標過近時, vue-leaflet會無法移動地圖, 故得呼叫原始leaflet事件panTo強制移動地圖至center
-                if (iseobj(mapObject)) {
-                    mapObject.panTo(center)
+                //move, 只移動有變更者, 另一個維持地圖現況: 使用者剛拖曳者尚未寫回opt
+                let mover = vo.getMover()
+                if (mover) {
+                    mover.go(bCenter ? center : null, bZoom ? zoom : null)
+                }
+                else {
+                    vo.viewInit = { center, zoom }
                 }
 
             }
@@ -1238,1411 +1302,322 @@ export default {
                 lng: dig(vo.center[1], 7),
             }
 
-            //defPanelBaseMaps
-            let defPanelBaseMaps = {
-                show: true,
-                position: 'topleft',
-                baseMaps: [],
-                // maxHeight: 300,
-                stopWheel: false,
-            }
+            //changePanelBaseMaps
+            vo.changePanelBaseMaps()
 
-            //panelBaseMaps
-            let panelBaseMaps = get(vo, 'opt.panelBaseMaps', null)
-            if (!isobj(panelBaseMaps)) {
-                panelBaseMaps = {}
-            }
-            panelBaseMaps = { //merge
-                ...defPanelBaseMaps,
-                ...panelBaseMaps,
-            }
-            if (size(get(panelBaseMaps, 'baseMaps', [])) === 0) {
-                if (size(get(vo, 'panelBaseMaps.baseMaps', [])) === 0) {
-                    panelBaseMaps.baseMaps = cloneDeep(defBaseMaps) //無既有數據, 使用cloneDeep避免跨組件污染
+            //其他面板
+            each(['panelCompassRose', 'panelZoom', 'panelScale', 'panelLabels', 'panelItems', 'panelLegends'], (key) => {
+                let panel = readPanel(vo.opt, key)
+                if (!isEqual(vo[key], panel)) {
+                    vo[key] = panel
                 }
-                else {
-                    panelBaseMaps.baseMaps = cloneDeep(vo.panelBaseMaps.baseMaps) //有既有數據, 因baseMaps包含使用者已切換指定之底圖故得要優先使用, 使用cloneDeep避免污染外部數據
-                }
-            }
-            panelBaseMaps = cloneDeep(panelBaseMaps) //一定要cloneDeep使陣列記憶體與外部拖勾, 要不然更新baseMaps時就會觸發外部opt記憶體變更而被watch到, 進而導致無限觸發事件
-            panelBaseMaps.style = {}
-            if (isNumber(panelBaseMaps.width)) {
-                panelBaseMaps.style.width = `${panelBaseMaps.width}px`
-            }
-            if (isNumber(panelBaseMaps.maxWidth)) {
-                panelBaseMaps.style.maxWidth = `${panelBaseMaps.maxWidth}px`
-            }
-            if (isNumber(panelBaseMaps.height)) {
-                panelBaseMaps.style.height = `${panelBaseMaps.height}px`
-            }
-            if (isNumber(panelBaseMaps.maxHeight)) {
-                panelBaseMaps.style.maxHeight = `${panelBaseMaps.maxHeight}px`
-            }
-            // console.log('panelBaseMaps', panelBaseMaps)
-
-            //check
-            if (!isEqual(vo.panelBaseMapsTemp, panelBaseMaps)) { //判斷外部給資料是否有變更
-                vo.panelBaseMaps = panelBaseMaps
-                vo.panelBaseMapsTemp = cloneDeep(panelBaseMaps)
-            }
-
-            //defPanelCompassRose
-            let defPanelCompassRose = {
-                show: false,
-                position: 'topright',
-                size: 120,
-                withPanel: false,
-                iconSrcLight: uiRes.iconCompassRoseLight,
-                iconSrcDark: uiRes.iconCompassRoseDark,
-                iconSrc: null,
-            }
-
-            //panelCompassRose
-            let panelCompassRose = get(vo, 'opt.panelCompassRose', null)
-            if (!isobj(panelCompassRose)) {
-                panelCompassRose = {}
-            }
-            panelCompassRose = { //merge
-                ...defPanelCompassRose,
-                ...panelCompassRose,
-            }
-            //cloneDeep
-            //style
-            // console.log('panelCompassRose', panelCompassRose)
-
-            //check
-            if (!isEqual(vo.panelCompassRoseTemp, panelCompassRose)) { //判斷外部給資料是否有變更
-                vo.panelCompassRose = panelCompassRose
-                vo.panelCompassRoseTemp = cloneDeep(panelCompassRose)
-            }
-
-            //defPanelZoom
-            let defPanelZoom = {
-                show: true,
-                position: 'bottomleft',
-            }
-
-            //panelZoom
-            let panelZoom = get(vo, 'opt.panelZoom', null)
-            if (!isobj(panelZoom)) {
-                panelZoom = {}
-            }
-            panelZoom = { //merge
-                ...defPanelZoom,
-                ...panelZoom,
-            }
-            //cloneDeep
-            //style
-            // console.log('panelZoom', panelZoom)
-
-            //check
-            if (!isEqual(vo.panelZoomTemp, panelZoom)) { //判斷外部給資料是否有變更
-                vo.panelZoom = panelZoom
-                vo.panelZoomTemp = cloneDeep(panelZoom)
-            }
-
-            //defPanelScale
-            let defPanelScale = {
-                show: true,
-                position: 'bottomright',
-            }
-
-            //panelScale
-            let panelScale = get(vo, 'opt.panelScale', null)
-            if (!isobj(panelScale)) {
-                panelScale = {}
-            }
-            panelScale = { //merge
-                ...defPanelScale,
-                ...panelScale,
-            }
-            //cloneDeep
-            //style
-            // console.log('panelScale', panelScale)
-
-            //check
-            if (!isEqual(vo.panelScaleTemp, panelScale)) { //判斷外部給資料是否有變更
-                vo.panelScale = panelScale
-                vo.panelScaleTemp = cloneDeep(panelScale)
-            }
-
-            //panelLabels
-            let defPanelLabels = {
-                show: true,
-                title: '',
-                useItems: ['lng', 'lat', 'zoom'],
-                lng: 'Longitude',
-                lat: 'Latitude',
-                zoom: 'Zoom',
-                position: 'topright',
-            }
-            let panelLabels = get(vo, 'opt.panelLabels', null)
-            if (!isobj(panelLabels)) {
-                panelLabels = {}
-            }
-            panelLabels = { //merge
-                ...defPanelLabels,
-                ...panelLabels,
-            }
-            panelLabels = cloneDeep(panelLabels) //一定要cloneDeep使陣列記憶體與外部拖勾, 要不然添加style就會影響外部opt記憶體變更
-            panelLabels.style = {}
-            if (isNumber(panelLabels.width)) {
-                panelLabels.style.width = `${panelLabels.width}px`
-            }
-            if (isNumber(panelLabels.maxWidth)) {
-                panelLabels.style.maxWidth = `${panelLabels.maxWidth}px`
-            }
-            if (isNumber(panelLabels.height)) {
-                panelLabels.style.height = `${panelLabels.height}px`
-            }
-            if (isNumber(panelLabels.maxHeight)) {
-                panelLabels.style.maxHeight = `${panelLabels.maxHeight}px`
-            }
-            // console.log('panelLabels', panelLabels)
-
-            //check
-            if (!isEqual(vo.panelLabelsTemp, panelLabels)) { //判斷外部給資料是否有變更
-                vo.panelLabels = panelLabels
-                vo.panelLabelsTemp = cloneDeep(panelLabels)
-            }
-
-            //panelItems
-            let defPanelItems = {
-                show: true,
-                position: 'topleft',
-                // maxHeight: 300,
-                stopWheel: false,
-            }
-            let panelItems = get(vo, 'opt.panelItems', null)
-            if (!isobj(panelItems)) {
-                panelItems = {}
-            }
-            panelItems = { //merge
-                ...defPanelItems,
-                ...panelItems,
-            }
-            panelItems = cloneDeep(panelItems) //一定要cloneDeep使陣列記憶體與外部拖勾, 要不然添加style就會影響外部opt記憶體變更
-            panelItems.style = {}
-            if (isNumber(panelItems.width)) {
-                panelItems.style.width = `${panelItems.width}px`
-            }
-            if (isNumber(panelItems.maxWidth)) {
-                panelItems.style.maxWidth = `${panelItems.maxWidth}px`
-            }
-            if (isNumber(panelItems.height)) {
-                panelItems.style.height = `${panelItems.height}px`
-            }
-            if (isNumber(panelItems.maxHeight)) {
-                panelItems.style.maxHeight = `${panelItems.maxHeight}px`
-            }
-            // console.log('panelItems', panelItems)
-
-            //check
-            if (!isEqual(vo.panelItemsTemp, panelItems)) { //判斷外部給資料是否有變更
-                vo.panelItems = panelItems
-                vo.panelItemsTemp = cloneDeep(panelItems)
-            }
-
-            //panelLegends
-            let defPanelLegends = {
-                show: true,
-                position: 'bottomright',
-                maxWidth: 300,
-                stopWheel: false,
-            }
-            let panelLegends = get(vo, 'opt.panelLegends', null)
-            if (!isobj(panelLegends)) {
-                panelLegends = {}
-            }
-            panelLegends = { //merge
-                ...defPanelLegends,
-                ...panelLegends,
-            }
-            panelLegends = cloneDeep(panelLegends) //一定要cloneDeep使陣列記憶體與外部拖勾, 要不然添加style就會影響外部opt記憶體變更
-            panelLegends.style = {}
-            if (isNumber(panelLegends.width)) {
-                panelLegends.style.width = `${panelLegends.width}px`
-            }
-            if (isNumber(panelLegends.maxWidth)) {
-                panelLegends.style.maxWidth = `${panelLegends.maxWidth}px`
-            }
-            if (isNumber(panelLegends.height)) {
-                panelLegends.style.height = `${panelLegends.height}px`
-            }
-            if (isNumber(panelLegends.maxHeight)) {
-                panelLegends.style.maxHeight = `${panelLegends.maxHeight}px`
-            }
-            // console.log('panelLegends', panelLegends)
-
-            //check
-            if (!isEqual(vo.panelLegendsTemp, panelLegends)) { //判斷外部給資料是否有變更
-                vo.panelLegends = panelLegends
-                vo.panelLegendsTemp = cloneDeep(panelLegends)
-            }
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changeOpt')
-
-        },
-
-        changeImageSetsDebounce: function(v) {
-            // console.log('methods changeImageSetsDebounce', v)
-
-            let vo = this
-
-            vo.dbcChangeImageSets(() => {
-                vo.changeImageSets()
             })
 
         },
 
-        changeImageSets: function() {
-            // console.log('methods changeImageSets')
+        changeSets: function(type) {
+            // console.log('methods changeSets', type)
 
             let vo = this
 
-            //imageSets
-            let imageSets = get(vo, 'opt.imageSets', null)
-            if (!isarr(imageSets)) {
-                imageSets = []
+            //fun
+            let fun = {
+                imageSets: vo.changeImageSets,
+                pointSets: vo.changePointSets,
+                polylineSets: (sets) => vo.changeShapeSets('polylineSets', sets),
+                polygonSets: (sets) => vo.changeShapeSets('polygonSets', sets),
+                geojsonSets: vo.changeGeojsonSets,
+                contourSets: vo.changeContourSets,
+            }[type]
+
+            //takeSets, 與上次相同或只差visible者, 不重建圖層而只同步顯隱
+            let sets = vo.takeSets(type)
+            if (sets !== null) {
+                vo.keepBads(type, size(sets))
+                vo[type] = fun(sets)
             }
-            imageSets = cloneDeep(imageSets) //cloneDeep, 後續map會直接修改設定物件記憶體故需脫勾, 但值為函數不會脫勾
 
-            // //check, 不能檢查size為0跳出, 否則外部會無法清空數據
-            // if (size(imageSets) === 0) {
-            //     return
-            // }
-
-            //effImageSets
-            let effImageSets = map(imageSets, (v) => {
-                return omit(v, 'visible')
-            })
-
-            //check
-            if (isEqual(vo.effImageSetsTemp, effImageSets)) {
-                return
-            }
-            vo.effImageSetsTemp = effImageSets
-            // console.log('call changeImageSets')
-
-            //funSetsClick
-            let funSetsClick = get(vo, 'opt.imageSetsClick', null)
-
-            vo.imageSets = map(imageSets, (imageSet, kimageSet) => {
-
-                //image
-                let image = get(imageSet, 'image', {})
-                // console.log('image', image)
-
-                //check
-                if (!iseobj(image)) {
-                    throw new Error(`imageSet.image is not an effective object`)
-                }
-
-                //url
-                let url = get(image, 'url', '')
-
-                //check
-                if (!isestr(url)) {
-                    throw new Error(`imageSet.url is not an effective string`)
-                }
-
-                //lngMin
-                let lngMin = get(image, 'lngMin', '')
-                let lngMax = get(image, 'lngMax', '')
-                let latMin = get(image, 'latMin', '')
-                let latMax = get(image, 'latMax', '')
-
-                //check
-                if (!isnum(lngMin)) {
-                    throw new Error(`imageSet.image.lngMin is not a number`)
-                }
-                if (!isnum(lngMax)) {
-                    throw new Error(`imageSet.image.lngMax is not a number`)
-                }
-                if (!isnum(latMin)) {
-                    throw new Error(`imageSet.image.latMin is not a number`)
-                }
-                if (!isnum(latMax)) {
-                    throw new Error(`imageSet.image.latMax is not a number`)
-                }
-
-                //bounds
-                let bounds = [
-                    [latMin, lngMin],
-                    [latMax, lngMax],
-                ]
-
-                //order
-                let order = get(imageSet, 'order', null)
-
-                // //lineColor
-                // let lineColor = get(imageSet, 'lineColor', null)
-                // if (!isestr(lineColor)) {
-                //     lineColor = 'rgba(0,150,255,1)'
-                // }
-
-                // //lineWidth
-                // let lineWidth = get(imageSet, 'lineWidth', null)
-                // if (!isNumber(lineWidth)) {
-                //     lineWidth = 3
-                // }
-
-                // //fillColor
-                // let fillColor = get(imageSet, 'fillColor', null)
-                // if (!isestr(fillColor)) {
-                //     fillColor = 'rgba(0,150,255,0.25)'
-                // }
-
-                // //style
-                // let style = {
-                //     fillColor,
-                //     fillOpacity: 1, //vue leaflet預設為0.2得還原
-                //     color: lineColor,
-                //     weight: lineWidth,
-                // }
-
-                // //lineColorHover
-                // let lineColorHover = get(imageSet, 'lineColorHover', null)
-                // if (!isestr(lineColorHover)) {
-                //     lineColorHover = lineColor
-                // }
-
-                // //lineWidthHover
-                // let lineWidthHover = get(imageSet, 'lineWidthHover', null)
-                // if (!isNumber(lineWidthHover)) {
-                //     lineWidthHover = lineWidth
-                // }
-
-                // //fillColorHover
-                // let fillColorHover = get(imageSet, 'fillColorHover', null)
-                // if (!isestr(fillColorHover)) {
-                //     fillColorHover = fillColor
-                // }
-
-                // //styleHover
-                // let styleHover = {
-                //     fillColor: fillColorHover,
-                //     fillOpacity: 1, //vue leaflet預設為0.2得還原
-                //     color: lineColorHover,
-                //     weight: lineWidthHover,
-                // }
-
-                //title
-                if (!isestr(get(imageSet, 'title', null))) {
-                    imageSet.title = ''
-                }
-
-                //msg
-                if (!isestr(get(imageSet, 'msg', null))) {
-                    imageSet.msg = ''
-                }
-
-                //order
-                if (!isNumber(get(imageSet, 'order', null))) {
-                    imageSet.order = null
-                }
-
-                //visible
-                if (!isbol(get(imageSet, 'visible', null))) {
-                    imageSet.visible = false
-                }
-
-                return {
-                    ...imageSet,
-                    bounds,
-                    order,
-                    // style,
-                    // styleHover,
-                    // mouseenter: (ev) => {
-                    //     // console.log('mouseenter', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(styleHover)
-                    // },
-                    // mouseleave: (ev) => {
-                    //     // console.log('mouseleave', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(style)
-                    // },
-                    funSetsClick,
-                }
-            })
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changeImageSets')
+            //syncSetsVisible
+            vo.syncSetsVisible(type)
 
         },
 
-        changePointSetsDebounce: function(v) {
-            // console.log('methods changePointSetsDebounce', v)
+        takeSets: function(type) {
+            // console.log('methods takeSets', type)
 
             let vo = this
 
-            vo.dbcChangePointSets(() => {
-                vo.changePointSets()
+            //sets, 不能檢查數量為0跳出, 否則外部會無法清空數據
+            let sets = getSets(vo.opt, type)
+
+            //getEff, 各組之內容不含visible; 類別實例等視為未給者不轉為一般物件
+            let getEff = (sets) => map(sets, (v) => (isPlainObj(v) ? omit(v, 'visible') : v))
+
+            //check, 父層持續重繪而每次皆給新物件者會頻繁至此, 故先比對, 有變更才複製
+            if (isEqual(vo.setsEff[type] || [], getEff(sets))) {
+                return null
+            }
+
+            //以cloneDeep與外部脫勾, 但值為函數不會脫勾
+            sets = cloneDeep(sets)
+            vo.setsEff[type] = getEff(sets)
+
+            //非物件之元素視為空物件, 保留其索引
+            return map(sets, (v) => (isobj(v) ? v : {}))
+        },
+
+        keepBads: function(type, n) {
+            // console.log('methods keepBads', type, n)
+
+            let vo = this
+
+            //只留現有各筆之警告紀錄
+            vo.bads[type] = (vo.bads[type] || []).slice(0, n)
+
+        },
+
+        warnBad: function(type, ind, key, msg, err = null) {
+            // console.log('methods warnBad', type, ind, key, msg)
+
+            let vo = this
+
+            //同一筆同一鍵只警告一次, 其後變為有效(msg給空字串)又變為無效才再警告
+            let kp = vo.bads[type][ind] || {}
+            if (msg !== '' && kp[key] !== msg) {
+                console.warn(...filter([`[w-leaflet-vue] ${msg}`, err]))
+            }
+            vo.bads[type][ind] = { ...kp, [key]: msg }
+
+        },
+
+        warnBads: function(type, ind, names, bads) {
+            // console.log('methods warnBads', type, ind, names, bads)
+
+            let vo = this
+
+            //names為該筆所檢查之各鍵名, bads為其中無效者
+            each(names, (key) => {
+                vo.warnBad(type, ind, key, bads.includes(key) ? `invalid ${type}[${ind}].${key}: ${descBad[key]}` : '')
             })
 
         },
 
-        changePointSets: function() {
-            // console.log('methods changePointSets')
+        getVisibles: function(type) {
+            // console.log('methods getVisibles', type)
 
             let vo = this
 
-            //pointSets
-            let pointSets = get(vo, 'opt.pointSets', null)
-            if (!isarr(pointSets)) {
-                pointSets = []
+            //opt該型各組之顯隱; 無法寫回者以內部之值為準, 只於同一份清單之同一元素沿用, 清單或元素已換者取新資料之預設
+            let sets = getSets(vo.opt, type)
+            if (get(vo.visibles, [type, 'sets']) !== sets) {
+                vo.visibles[type] = { sets, kp: {} }
             }
-            pointSets = cloneDeep(pointSets) //cloneDeep, 後續map會直接修改設定物件記憶體故需脫勾, 但值為函數不會脫勾
+            let kp = vo.visibles[type].kp
 
-            // //check, 不能檢查size為0跳出, 否則外部會無法清空數據
-            // if (size(pointSets) === 0) {
-            //     return
-            // }
+            return map(sets, (v, k) => {
+                if (!isWritable(v) && has(kp, k) && kp[k].set === v) {
+                    return kp[k].visible
+                }
+                return readSetBase(type, v).visible
+            })
+        },
 
-            //effPointSets
-            let effPointSets = map(pointSets, (v) => {
-                return omit(v, 'visible')
+        syncSetsVisible: function(type) {
+            // console.log('methods syncSetsVisible', type)
+
+            let vo = this
+
+            each(vo.getVisibles(type), (visible, k) => {
+                vo[type][k].visible = visible
             })
 
-            //check
-            if (isEqual(vo.effPointSetsTemp, effPointSets)) {
-                return
-            }
-            vo.effPointSetsTemp = effPointSets
-            // console.log('call changePointSets')
+            //changeItems
+            vo.changeItems()
 
-            //funSetsClick
-            let funSetsClick = get(vo, 'opt.pointSetsClick', null)
+        },
 
-            //pointSets
-            vo.pointSets = map(pointSets, (pointSet, kpointSet) => {
+        changeImageSets: function(sets) {
+            // console.log('methods changeImageSets', sets)
 
-                //idPointSet
-                let idPointSet = `pointSet-${kpointSet}`
+            let vo = this
 
-                //order
-                let order = get(pointSet, 'order', null)
+            return map(sets, (set, k) => {
+                let { skip, ...r } = normImageSet(set)
+                vo.warnBads('imageSets', k, ['image'], [skip])
+                return { ...set, ...r }
+            })
+        },
 
-                //pointSetType
-                let pointSetType = get(pointSet, 'type', null)
+        changePointSets: function(sets) {
+            // console.log('methods changePointSets', sets)
 
-                //pointSetSize
-                let pointSetSize = get(pointSet, 'size', null)
+            let vo = this
 
-                //pointSetIconPointSet
-                let pointSetIconPointSet = vo.getIcon(pointSet).icon
-                // console.log('pointSetIconPointSet', pointSetIconPointSet)
+            return map(sets, (set, kset) => {
 
-                //pointSetLineColor
-                let pointSetLineColor = get(pointSet, 'lineColor', null)
+                //r
+                let r = normPointSet(set, `pointSet-${kset}`)
 
-                //pointSetLineWidth
-                let pointSetLineWidth = get(pointSet, 'lineWidth', null)
+                //iconSet, 點未自帶圖標鍵者共用
+                let iconSet = new Icon(mergeIcon(r.icon))
 
-                //pointSetFillColor
-                let pointSetFillColor = get(pointSet, 'fillColor', null)
-
-                //points
-                pointSet.points = map(pointSet.points, (point, kpoint) => {
-
-                    //idPoint
-                    let idPoint = `pointSet-${kpointSet}-point-${kpoint}`
-
-                    //point
-                    if (isearr(point)) {
-                        let p = {
-                            latLng: [get(point, 0), get(point, 1)],
-                        }
-                        point = p
-                    }
-
-                    //pointType
-                    let pointType = get(point, 'type', null)
-
-                    //type
-                    let type = pointType || pointSetType
-                    if (type !== 'icon' && type !== 'circle') {
-                        type = 'circle'
-                    }
-
-                    //pointSize
-                    let pointSize = get(point, 'size', null)
-
-                    //radius
-                    let radius = pointSize || pointSetSize
-                    if (!isNumber(radius)) {
-                        radius = 10
-                    }
-
-                    //pointLineColor
-                    let pointLineColor = get(point, 'point', null)
-
-                    //lineColor
-                    let lineColor = pointLineColor || pointSetLineColor
-                    if (!isestr(lineColor)) {
-                        lineColor = 'rgba(255,255,255,1)'
-                    }
-
-                    //pointLineWidth
-                    let pointLineWidth = get(point, 'lineWidth', null)
-
-                    //lineWidth
-                    let lineWidth = pointLineWidth || pointSetLineWidth
-                    if (!isNumber(lineWidth)) {
-                        lineWidth = 1
-                    }
-
-                    //pointFillColor
-                    let pointFillColor = get(point, 'fillColor', null)
-
-                    //fillColor
-                    let fillColor = pointFillColor || pointSetFillColor
-                    if (!isestr(fillColor)) {
-                        fillColor = 'rgba(0,150,255,0.65)'
-                    }
-
-                    //style
-                    let style = {
-                        radius,
-                        fillColor,
-                        fillOpacity: 1, //vue leaflet預設為0.2得還原
-                        color: lineColor,
-                        weight: lineWidth,
-                    }
-
-                    //pointTemp
-                    let pointTemp = {
-                        id: idPoint,
-                        ...point,
-                        type,
-                        funSetsClick,
-                    }
-                    if (type === 'icon') {
-
-                        //icon, 若各點有提供icon則優先使用
-                        let icon = null
-                        let r = vo.getIconParam(point)
-                        if (r.eff) {
-                            icon = new Icon({
-                                iconUrl: r.iconSrc,
-                                iconSize: r.iconSize,
-                                iconAnchor: r.iconAnchor,
-                                popupAnchor: r.popupAnchor,
-                                tooltipAnchor: r.tooltipAnchor,
-                            })
-                            // console.log('各點有提供icon優先使用')
-                        }
-                        else {
-                            icon = pointSetIconPointSet
-                            // console.log('各點無提供icon, 改使用pointSet的icon')
-                        }
-
-                        //use icon
-                        pointTemp.icon = icon
-
-                    }
-                    else {
-
-                        //use style
-                        pointTemp.style = style
-
-                        //icon,
-                        let icon = new Icon({
+                //iconCircle, 圓點無圖標, 只供彈窗與提示取得錨點, 半徑相同者共用
+                let iconCircles = new Map()
+                let getIconCircle = (radius) => {
+                    if (!iconCircles.has(radius)) {
+                        iconCircles.set(radius, new Icon({
                             iconUrl: '',
                             iconSize: [0, 0],
                             iconAnchor: [0, 0],
                             popupAnchor: [0, -radius / 1.5],
                             tooltipAnchor: [0, 0],
-                        })
-                        // console.log('icon', icon)
-                        // console.log('各點無提供icon, 改使用pointSet的icon')
-
-                        //use icon
-                        pointTemp.icon = icon
-
+                        }))
                     }
-                    // console.log('pointTemp', pointTemp)
-
-                    return pointTemp
-                })
-                // console.log('pointSet.points', pointSet.points)
-
-                //title
-                if (!isestr(get(pointSet, 'title', null))) {
-                    pointSet.title = ''
+                    return iconCircles.get(radius)
                 }
 
-                //msg
-                if (!isestr(get(pointSet, 'msg', null))) {
-                    pointSet.msg = ''
-                }
-
-                //order
-                if (!isNumber(get(pointSet, 'order', null))) {
-                    pointSet.order = null
-                }
-
-                //visible
-                if (!isbol(get(pointSet, 'visible', null))) {
-                    pointSet.visible = false
-                }
-
-                //pointSetTemp
-                let pointSetTemp = {
-                    id: idPointSet,
-                    ...pointSet,
-                    order,
-                }
-                // console.log('pointSetTemp', pointSetTemp)
-
-                return pointSetTemp
-            })
-            // console.log('vo.pointSets', vo.pointSets)
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changePointSets')
-
-        },
-
-        changePolylineSetsDebounce: function(v) {
-            // console.log('methods changePolylineSetsDebounce', v)
-
-            let vo = this
-
-            vo.dbcChangePolylineSets(() => {
-                vo.changePolylineSets()
-            })
-
-        },
-
-        changePolylineSets: function() {
-            // console.log('methods changePolylineSets')
-
-            let vo = this
-
-            //polylineSets
-            let polylineSets = get(vo, 'opt.polylineSets', null)
-            if (!isarr(polylineSets)) {
-                polylineSets = []
-            }
-            polylineSets = cloneDeep(polylineSets) //cloneDeep, 後續map會直接修改設定物件記憶體故需脫勾, 但值為函數不會脫勾
-
-            // //check, 不能檢查size為0跳出, 否則外部會無法清空數據
-            // if (size(polylineSets) === 0) {
-            //     return
-            // }
-
-            //effPolylineSets
-            let effPolylineSets = map(polylineSets, (v) => {
-                return omit(v, 'visible')
-            })
-
-            //check
-            if (isEqual(vo.effPolylineSetsTemp, effPolylineSets)) {
-                return
-            }
-            vo.effPolylineSetsTemp = effPolylineSets
-            // console.log('call changePolylineSets')
-
-            //funSetsClick
-            let funSetsClick = get(vo, 'opt.polylineSetsClick', null)
-
-            vo.polylineSets = map(polylineSets, (polylineSet, kpolylineSet) => {
-
-                //idPolylineSet
-                let idPolylineSet = `polylineSet-${kpolylineSet}`
-
-                //order
-                let order = get(polylineSet, 'order', null)
-
-                //lineColor
-                let lineColor = get(polylineSet, 'lineColor', null)
-                if (!isestr(lineColor)) {
-                    lineColor = 'rgba(0,150,255,1)'
-                }
-
-                //lineWidth
-                let lineWidth = get(polylineSet, 'lineWidth', null)
-                if (!isNumber(lineWidth)) {
-                    lineWidth = 3
-                }
-
-                //style
-                let style = {
-                    color: lineColor,
-                    weight: lineWidth,
-                }
-
-                //lineColorHover
-                let lineColorHover = get(polylineSet, 'lineColorHover', null)
-                if (!isestr(lineColorHover)) {
-                    lineColorHover = lineColor
-                }
-
-                //lineWidthHover
-                let lineWidthHover = get(polylineSet, 'lineWidthHover', null)
-                if (!isNumber(lineWidthHover)) {
-                    lineWidthHover = lineWidth
-                }
-
-                //styleHover
-                let styleHover = {
-                    color: lineColorHover,
-                    weight: lineWidthHover,
-                }
-
-                //title
-                if (!isestr(get(polylineSet, 'title', null))) {
-                    polylineSet.title = ''
-                }
-
-                //msg
-                if (!isestr(get(polylineSet, 'msg', null))) {
-                    polylineSet.msg = ''
-                }
-
-                //order
-                if (!isNumber(get(polylineSet, 'order', null))) {
-                    polylineSet.order = null
-                }
-
-                //visible
-                if (!isbol(get(polylineSet, 'visible', null))) {
-                    polylineSet.visible = false
-                }
-
-                return {
-                    id: idPolylineSet,
-                    ...polylineSet,
-                    order,
-                    style, //需給予, 才能通過v-bind給予初始樣式
-                    styleHover,
-                    // mouseenter: (ev) => {
-                    //     // console.log('mouseenter', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(styleHover)
-                    // },
-                    // mouseleave: (ev) => {
-                    //     // console.log('mouseleave', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(style)
-                    // },
-                    funSetsClick,
-                }
-            })
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changePolylineSets')
-
-        },
-
-        changePolygonSetsDebounce: function(v) {
-            // console.log('methods changePolygonSetsDebounce', v)
-
-            let vo = this
-
-            vo.dbcChangePolygonSets(() => {
-                vo.changePolygonSets()
-            })
-
-        },
-
-        changePolygonSets: function() {
-            // console.log('methods changePolygonSets')
-
-            let vo = this
-
-            //polygonSets
-            let polygonSets = get(vo, 'opt.polygonSets', null)
-            if (!isarr(polygonSets)) {
-                polygonSets = []
-            }
-            polygonSets = cloneDeep(polygonSets) //cloneDeep, 後續map會直接修改設定物件記憶體故需脫勾, 但值為函數不會脫勾
-
-            // //check, 不能檢查size為0跳出, 否則外部會無法清空數據
-            // if (size(polygonSets) === 0) {
-            //     return
-            // }
-
-            //effPolygonSets
-            let effPolygonSets = map(polygonSets, (v) => {
-                return omit(v, 'visible')
-            })
-
-            //check
-            if (isEqual(vo.effPolygonSetsTemp, effPolygonSets)) {
-                return
-            }
-            vo.effPolygonSetsTemp = effPolygonSets
-            // console.log('call changePolygonSets')
-
-            //funSetsClick
-            let funSetsClick = get(vo, 'opt.polygonSetsClick', null)
-
-            vo.polygonSets = map(polygonSets, (polygonSet, kpolygonSet) => {
-
-                //idPolygonSet
-                let idPolygonSet = `polygonSet-${kpolygonSet}`
-
-                //order
-                let order = get(polygonSet, 'order', null)
-
-                //lineColor
-                let lineColor = get(polygonSet, 'lineColor', null)
-                if (!isestr(lineColor)) {
-                    lineColor = 'rgba(0,150,255,1)'
-                }
-
-                //lineWidth
-                let lineWidth = get(polygonSet, 'lineWidth', null)
-                if (!isNumber(lineWidth)) {
-                    lineWidth = 3
-                }
-
-                //fillColor
-                let fillColor = get(polygonSet, 'fillColor', null)
-                if (!isestr(fillColor)) {
-                    fillColor = 'rgba(0,150,255,0.25)'
-                }
-
-                //style
-                let style = {
-                    fillColor,
-                    fillOpacity: 1, //vue leaflet預設為0.2得還原
-                    color: lineColor,
-                    weight: lineWidth,
-                }
-
-                //lineColorHover
-                let lineColorHover = get(polygonSet, 'lineColorHover', null)
-                if (!isestr(lineColorHover)) {
-                    lineColorHover = lineColor
-                }
-
-                //lineWidthHover
-                let lineWidthHover = get(polygonSet, 'lineWidthHover', null)
-                if (!isNumber(lineWidthHover)) {
-                    lineWidthHover = lineWidth
-                }
-
-                //fillColorHover
-                let fillColorHover = get(polygonSet, 'fillColorHover', null)
-                if (!isestr(fillColorHover)) {
-                    fillColorHover = fillColor
-                }
-
-                //styleHover
-                let styleHover = {
-                    fillColor: fillColorHover,
-                    fillOpacity: 1, //vue leaflet預設為0.2得還原
-                    color: lineColorHover,
-                    weight: lineWidthHover,
-                }
-
-                //title
-                if (!isestr(get(polygonSet, 'title', null))) {
-                    polygonSet.title = ''
-                }
-
-                //msg
-                if (!isestr(get(polygonSet, 'msg', null))) {
-                    polygonSet.msg = ''
-                }
-
-                //order
-                if (!isNumber(get(polygonSet, 'order', null))) {
-                    polygonSet.order = null
-                }
-
-                //visible
-                if (!isbol(get(polygonSet, 'visible', null))) {
-                    polygonSet.visible = false
-                }
-
-                return {
-                    id: idPolygonSet,
-                    ...polygonSet,
-                    order,
-                    style, //需給予, 才能通過v-bind給予初始樣式
-                    styleHover,
-                    // mouseenter: (ev) => {
-                    //     // console.log('mouseenter', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(styleHover)
-                    // },
-                    // mouseleave: (ev) => {
-                    //     // console.log('mouseleave', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(style)
-                    // },
-                    funSetsClick,
-                }
-            })
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changePolygonSets')
-
-        },
-
-        changeGeojsonSetsDebounce: function(v) {
-            // console.log('methods changeGeojsonSetsDebounce', v)
-
-            let vo = this
-
-            vo.dbcChangeGeojsonSets(() => {
-                vo.changeGeojsonSets()
-            })
-
-        },
-
-        changeGeojsonSets: function() {
-            // console.log('methods changeGeojsonSets')
-
-            let vo = this
-
-            //geojsonSets
-            let geojsonSets = get(vo, 'opt.geojsonSets', null)
-            if (!isarr(geojsonSets)) {
-                geojsonSets = []
-            }
-            geojsonSets = cloneDeep(geojsonSets) //cloneDeep, 後續map會直接修改設定物件記憶體故需脫勾, 但值為函數不會脫勾
-
-            // //check, 不能檢查size為0跳出, 否則外部會無法清空數據
-            // if (size(geojsonSets) === 0) {
-            //     return
-            // }
-
-            //effGeojsonSets
-            let effGeojsonSets = map(geojsonSets, (v) => {
-                return omit(v, 'visible')
-            })
-
-            //check
-            if (isEqual(vo.effGeojsonSetsTemp, effGeojsonSets)) {
-                return
-            }
-            vo.effGeojsonSetsTemp = effGeojsonSets
-            // console.log('call changeGeojsonSets')
-
-            //funSetsClick
-            let funSetsClick = get(vo, 'opt.geojsonSetsClick', null)
-
-            vo.geojsonSets = map(geojsonSets, (geojsonSet, kgeojsonSet) => {
-
-                //idGeojsonSet
-                let idGeojsonSet = `geojsonSet-${kgeojsonSet}`
-
-                //geojson
-                let geojson = get(geojsonSet, 'geojson', null)
-
-                //check
-                if (!iseobj(geojson)) {
-                    throw new Error(`geojsonSet.geojson is not an effective object`)
-                }
-
-                //features
-                let features = get(geojson, 'features', [])
-
-                //latLngs
-                let latLngs = []
-                each(features, (feature) => {
-                    if (get(feature, 'geometry.type', '') === 'MultiPolygon') {
-                        let coordinates = get(feature, 'geometry.coordinates', [])
-                        latLngs = [...latLngs, ...coordinates]
+                //points
+                let nSkip = 0
+                let points = map(r.points, (v, kpoint) => {
+
+                    //normPoint
+                    let { point, skip, icon, style } = normPoint(`pointSet-${kset}-point-${kpoint}`, v, r.def)
+                    if (skip) {
+                        nSkip++
                     }
+
+                    if (style === null) {
+                        point.icon = icon === null ? iconSet : new Icon(mergeIcon(r.icon, icon))
+                    }
+                    else {
+                        point.style = style
+                        point.icon = getIconCircle(style.radius)
+                    }
+
+                    return point
                 })
 
-                //order
-                let order = get(geojsonSet, 'order', null)
-
-                //lineColor
-                let lineColor = get(geojsonSet, 'lineColor', null)
-                if (!isestr(lineColor)) {
-                    lineColor = 'rgba(0,150,255,1)'
-                }
-
-                //lineWidth
-                let lineWidth = get(geojsonSet, 'lineWidth', null)
-                if (!isNumber(lineWidth)) {
-                    lineWidth = 3
-                }
-
-                //fillColor
-                let fillColor = get(geojsonSet, 'fillColor', null)
-                if (!isestr(fillColor)) {
-                    fillColor = 'rgba(0,150,255,0.25)'
-                }
-
-                //style
-                let style = {
-                    fillColor,
-                    fillOpacity: 1, //vue leaflet預設為0.2得還原
-                    color: lineColor,
-                    weight: lineWidth,
-                }
-
-                // //lineColorHover
-                // let lineColorHover = get(geojsonSet, 'lineColorHover', null)
-                // if (!isestr(lineColorHover)) {
-                //     // lineColorHover = 'rgba(50,175,255,1)'
-                //     lineColorHover = lineColor
-                // }
-
-                // //lineWidthHover
-                // let lineWidthHover = get(geojsonSet, 'lineWidthHover', null)
-                // if (!isNumber(lineWidthHover)) {
-                //     lineWidthHover = lineWidth
-                // }
-
-                // //fillColorHover
-                // let fillColorHover = get(geojsonSet, 'fillColorHover', null)
-                // if (!isestr(fillColorHover)) {
-                //     fillColorHover = fillColor
-                // }
-
-                //styleHover, 因geojson的滑鼠進入出偵測不夠平滑, 會過多觸發導致閃爍, 故geojson預設滑鼠進入與離開樣式皆相同
-                let styleHover = {
-                    ...style,
-                    // fillColor: fillColorHover,
-                    // fillOpacity: 1, //vue leaflet預設為0.2得還原
-                    // color: lineColorHover,
-                    // weight: lineWidthHover,
-                    fillColor: 'rgba(250,150,255,0.25)', //bbb
-                    color: 'rgba(250,150,255,1)',
-                }
-
-                //title
-                if (!isestr(get(geojsonSet, 'title', null))) {
-                    geojsonSet.title = ''
-                }
-
-                //msg
-                if (!isestr(get(geojsonSet, 'msg', null))) {
-                    geojsonSet.msg = ''
-                }
-
-                //order
-                if (!isNumber(get(geojsonSet, 'order', null))) {
-                    geojsonSet.order = null
-                }
-
-                //visible
-                if (!isbol(get(geojsonSet, 'visible', null))) {
-                    geojsonSet.visible = false
-                }
-
-                // feature.properties.style
+                //warnBad, 每組合計一次而不逐點
+                vo.warnBad('pointSets', kset, 'points', nSkip === 0 ? '' : `invalid pointSets[${kset}].points[].latLng: ${descLatLng}, ${nSkip} of ${size(points)} points are skipped`)
 
                 return {
-                    id: idGeojsonSet,
-                    ...geojsonSet,
-                    order,
-                    latLngs,
-                    style, //需給予, 才能通過v-bind給予初始樣式
-                    styleHover,
-                    // mouseenter: (ev) => {
-                    //     // console.log('mouseenter', ev)
-                    //     bMouseEnter = true
-                    //     if (!isestr(keyStyle)) { //非指定geojson內style
-                    //         let layer = ev.target
-                    //         layer.setStyle(styleHover)
-                    //         // console.log('mouseenter', ev, cloneDeep(styleHover))
-                    //     }
-                    // },
-                    // mouseleave: (ev) => {
-                    //     // console.log('mouseleave', ev)
-                    //     bMouseEnter = false
-                    //     if (!isestr(keyStyle)) { //非指定geojson內style
-                    //         let layer = ev.target
-                    //         layer.setStyle(style)
-                    //         // console.log('mouseleave', ev, cloneDeep(style))
-                    //     }
-                    // },
-                    funSetsClick,
+                    ...set,
+                    ...r.base,
+                    points,
                 }
             })
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changeGeojsonSets')
-
         },
 
-        changeContourSetsDebounce: function(v) {
-            // console.log('methods changeContourSetsDebounce', v)
+        changeShapeSets: function(type, sets) {
+            // console.log('methods changeShapeSets', type, sets)
 
             let vo = this
 
-            vo.dbcChangeContourSets(() => {
-                vo.changeContourSets()
+            return map(sets, (set, k) => {
+                let { skip, ...r } = normShapeSet(type, set, `${type.slice(0, -1)}-${k}`)
+                vo.warnBads(type, k, ['latLngs'], [skip])
+                return { ...set, ...r }
             })
-
         },
 
-        changeContourSets: function() {
-            // console.log('methods changeContourSets')
+        changeGeojsonSets: function(sets) {
+            // console.log('methods changeGeojsonSets', sets)
 
             let vo = this
 
-            //contourSets
-            let contourSets = get(vo, 'opt.contourSets', null)
-            if (!isarr(contourSets)) {
-                contourSets = []
-            }
-            contourSets = cloneDeep(contourSets) //cloneDeep, 後續map會直接修改設定物件記憶體故需脫勾, 但值為函數不會脫勾
-
-            // //check, 不能檢查size為0跳出, 否則外部會無法清空數據
-            // if (size(contourSets) === 0) {
-            //     return
-            // }
-
-            //effContourSets
-            let effContourSets = map(contourSets, (v) => {
-                return omit(v, 'visible')
+            return map(sets, (set, k) => {
+                let { skip, ...r } = normGeojsonSet(set, `geojsonSet-${k}`)
+                vo.warnBads('geojsonSets', k, ['geojson'], [skip])
+                return { ...set, ...r }
             })
-
-            //check
-            if (isEqual(vo.effContourSetsTemp, effContourSets)) {
-                return
-            }
-            vo.effContourSetsTemp = effContourSets
-            // console.log('call changeContourSets')
-
-            //funSetsClick
-            let funSetsClick = get(vo, 'opt.contourSetsClick', null)
-
-            vo.contourSets = map(contourSets, (contourSet, kcontourSet) => {
-                //contour會使用legend故不提供popup與tooltip
-
-                //idContourSet
-                let idContourSet = `contourSet-${kcontourSet}`
-
-                //order
-                let order = get(contourSet, 'order', null)
-
-                //lineColor
-                let lineColor = get(contourSet, 'lineColor', null)
-                if (!isestr(lineColor)) {
-                    lineColor = '' //由contour內建自己計算
-                }
-
-                //lineWidth
-                let lineWidth = get(contourSet, 'lineWidth', null)
-                if (!isNumber(lineWidth)) {
-                    lineWidth = 1
-                }
-
-                //fillOpacity
-                let fillOpacity = get(contourSet, 'fillOpacity', null)
-                if (!isNumber(fillOpacity)) {
-                    fillOpacity = 0.2
-                }
-
-                // //fillColor
-                // let fillColor = get(contourSet, 'fillColor', null)
-                // if (!isestr(fillColor)) {
-                //     fillColor = 'rgba(0,150,255,0.25)'
-                // }
-
-                // //style
-                // let style = {
-                //     fillColor,
-                //     fillOpacity: 1, //vue leaflet預設為0.2得還原
-                //     color: lineColor,
-                //     weight: lineWidth,
-                // }
-
-                //lineColorHover
-                let lineColorHover = get(contourSet, 'lineColorHover', null)
-                if (!isestr(lineColorHover)) {
-                    lineColorHover = lineColor
-                }
-
-                //lineWidthHover
-                let lineWidthHover = get(contourSet, 'lineWidthHover', null)
-                if (!isNumber(lineWidthHover)) {
-                    lineWidthHover = lineWidth
-                }
-
-                //fillOpacityHover
-                let fillOpacityHover = get(contourSet, 'fillOpacityHover', null)
-                if (!isNumber(fillOpacityHover)) {
-                    fillOpacityHover = 0.5
-                }
-
-                // //fillColorHover
-                // let fillColorHover = get(contourSet, 'fillColorHover', null)
-                // if (!isestr(fillColorHover)) {
-                //     fillColorHover = fillColor
-                // }
-
-                // //styleHover
-                // let styleHover = {
-                //     fillColor: fillColorHover,
-                //     fillOpacity: 1, //vue leaflet預設為0.2得還原
-                //     color: lineColorHover,
-                //     weight: lineWidthHover,
-                // }
-
-                //legendNumDig
-                let legendNumDig = get(contourSet, 'legendNumDig', null)
-                if (!isNumber(legendNumDig)) {
-                    legendNumDig = null
-                }
-
-                //legendTextFormater
-                let legendTextFormater = get(contourSet, 'legendTextFormater', null)
-                if (!isfun(legendTextFormater)) {
-                    legendTextFormater = null
-                }
-
-                //legendTextExtra
-                let legendTextExtra = get(contourSet, 'legendTextExtra', null)
-                if (!isfun(legendTextExtra)) {
-                    legendTextExtra = null
-                }
-
-                //title
-                if (!isestr(get(contourSet, 'title', null))) {
-                    contourSet.title = ''
-                }
-
-                //msg
-                if (!isestr(get(contourSet, 'msg', null))) {
-                    contourSet.msg = ''
-                }
-
-                //order
-                if (!isNumber(get(contourSet, 'order', null))) {
-                    contourSet.order = null
-                }
-
-                //visible
-                if (!isbol(get(contourSet, 'visible', null))) {
-                    contourSet.visible = false
-                }
-
-                return {
-                    id: idContourSet,
-                    ...contourSet,
-                    order,
-                    lineColor,
-                    // lineWidth,
-                    // fillOpacity,
-                    // lineColorHover,
-                    // lineWidthHover,
-                    // fillOpacityHover,
-                    legendNumDig,
-                    legendTextFormater,
-                    legendTextExtra,
-                    legend: [],
-                    // style,
-                    // styleHover,
-                    // mouseenter: (ev) => {
-                    //     // console.log('mouseenter', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(styleHover)
-                    // },
-                    // mouseleave: (ev) => {
-                    //     // console.log('mouseleave', ev)
-                    //     let layer = ev.target
-                    //     layer.setStyle(style)
-                    // },
-                    funSetsClick,
-                }
-            })
-
-            //changeItemsDebounce
-            vo.changeItemsDebounce('changeContourSets')
-
         },
 
-        changeItemsDebounce: function(from) {
-            // console.log('methods changeItemsDebounce', from)
+        changeContourSets: function(sets) {
+            // console.log('methods changeContourSets', sets)
 
             let vo = this
 
-            //dbcChangeItems
-            vo.dbcChangeItems(() => {
-
-                //changeItems
-                vo.changeItems(from)
-
+            //contour會使用legend故不提供popup與tooltip; 能否算出等值線之警告見contourRefresh
+            return map(sets, (set, k) => {
+                let { bads, ...r } = normContourSet(set, `contourSet-${k}`)
+                vo.warnBads('contourSets', k, contourKeys, bads)
+                return { ...set, ...r, legend: [] }
             })
-
         },
 
-        changeItems: function(from) {
-            // console.log('methods changeItems', 'from=' + from)
+        changeItems: function() {
+            // console.log('methods changeItems')
 
             let vo = this
 
-            //items
+            //items, 直接取自opt而不取內部集合: 使用端剛換掉資料而內部尚未重建者, 面板與modifyItemsVisible亦須以新資料為準
+            //只讀各組之鍵, 不讀其內之資料, 故可於每次操作時呼叫
             let items = []
-
-            //add
-            function add(name, msg, order, visible, updatePath) {
-                items.push({
-                    name,
-                    msg,
-                    order,
-                    visible,
-                    updatePath,
+            each(visibleDef, (def, type) => {
+                let visibles = vo.getVisibles(type)
+                each(getSets(vo.opt, type), (v, k) => {
+                    let { title, msg, order } = readSetBase(type, v)
+                    items.push({ name: title, msg, order, visible: visibles[k], updatePath: `${type}.${k}.visible` })
                 })
-            }
-            each(vo.imageSets, (v, k) => {
-                add(v.title, v.msg, v.order, v.visible, `imageSets.${k}.visible`)
-            })
-            each(vo.pointSets, (v, k) => {
-                add(v.title, v.msg, v.order, v.visible, `pointSets.${k}.visible`)
-            })
-            each(vo.polylineSets, (v, k) => {
-                add(v.title, v.msg, v.order, v.visible, `polylineSets.${k}.visible`)
-            })
-            each(vo.polygonSets, (v, k) => {
-                add(v.title, v.msg, v.order, v.visible, `polygonSets.${k}.visible`)
-            })
-            each(vo.geojsonSets, (v, k) => {
-                add(v.title, v.msg, v.order, v.visible, `geojsonSets.${k}.visible`)
-            })
-            each(vo.contourSets, (v, k) => {
-                add(v.title, v.msg, v.order, v.visible, `contourSets.${k}.visible`)
             })
 
-            //sortBy
+            //sortBy, 有給order者在前
             let itemsOrder = filter(items, (v) => {
-                return isNumber(v.order)
+                return v.order !== null
             })
             let itemsOther = filter(items, (v) => {
-                return !isNumber(v.order)
+                return v.order === null
             })
-            itemsOrder = sortBy(itemsOrder, 'order')
-            items = [...itemsOrder, ...itemsOther]
-
-            //cloneDeep
-            items = cloneDeep(items)
+            items = [...sortBy(itemsOrder, 'order'), ...itemsOther]
 
             //save
-            vo.items = items
+            if (!isEqual(vo.items, items)) {
+                vo.items = items
+            }
 
         },
 
-        updateItems: function() {
-            // console.log('methods updateItems')
+        setItemVisible: function(item, b) {
+            // console.log('methods setItemVisible', item, b)
 
             let vo = this
 
-            //update visible
-            each(vo.items, (v) => {
+            //type, k
+            let [type, k] = item.updatePath.split('.')
 
-                //set, 將items的變更用set配path, 對原本各數據集的visible做同步
-                set(vo, v.updatePath, v.visible)
+            //對圖層面板做同步
+            item.visible = b
 
-                //對外部opt各數據集的visible做同步, 否則外部變更數據時會傳入原本的visible造成操作問題
-                set(vo.opt, v.updatePath, v.visible)
+            //對外部opt該筆之visible做同步, 否則外部變更數據時會傳入原本的visible造成操作問題; 未宣告visible者須用$set才能使外部得知; 無法寫回者(不是物件、類別實例、凍結者)存於內部
+            let setOpt = getSets(vo.opt, type)[k]
+            if (!isWritable(setOpt)) {
+                vo.visibles[type].kp[k] = { set: setOpt, visible: b }
+            }
+            else if (!has(setOpt, 'visible') || setOpt.visible !== b) {
+                vo.$set(setOpt, 'visible', b)
+            }
 
-            })
+            //對內部集合做同步; 外部已換掉資料而內部尚未重建者可能無該筆, 待重建時取自opt
+            let set = vo[type][k]
+            if (set) {
+                set.visible = b
+            }
+
+        },
+
+        toggleItem: function(itemClick) {
+            // console.log('methods toggleItem', itemClick)
+
+            let vo = this
+
+            //changeItems, 同一輪內或延遲重建期間已換掉資料者, 先以新資料更新各列
+            vo.changeItems()
+
+            //item, 點選時所見之該列, 以型別與索引對應; 新資料可能已無該組
+            let item = find(vo.items, { updatePath: itemClick.updatePath })
+            if (item) {
+                vo.setItemVisible(item, !item.visible)
+            }
 
         },
 
@@ -2656,18 +1631,12 @@ export default {
                 throw new Error('fun is not a function')
             }
 
+            //changeItems, 同一輪內或延遲重建期間已換掉資料者, 先以新資料更新各列
+            vo.changeItems()
+
             //process
             each(vo.items, (v, k) => {
-
-                //fun
-                let b = fun(v, k)
-
-                //set, 將items的變更用set配path, 對原本各數據集的visible做同步
-                set(vo, v.updatePath, b)
-
-                //對外部opt各數據集的visible做同步, 否則外部變更數據時會傳入原本的visible造成操作問題
-                set(vo.opt, v.updatePath, b)
-
+                vo.setItemVisible(v, Boolean(fun(v, k)))
             })
 
         },
@@ -2688,34 +1657,24 @@ export default {
 
             let vo = this
 
-            //check
-            if (!isearr(latLng)) {
-                console.log('latLng is not an effective array', latLng)
-                throw new Error('latLng is not an effective array')
-            }
-
             //mapObject
             let mapObject = vo.getMapObject()
 
-            //check, 可事先檢測與跳出
+            //check, 地圖尚未建立時不動作, 此時座標無效亦不拋錯
             if (!iseobj(mapObject)) {
                 return
             }
 
-            //ratioHorizontal, 左側起算之水平縮小比率
-            let ratioHorizontal = get(opt, 'ratioHorizontal')
-            if (isnum(ratioHorizontal)) {
-                ratioHorizontal = cdbl(ratioHorizontal)
-            }
+            //latLng
+            latLng = needLatLng(latLng)
 
-            //ratioVertical, 上方起算之垂直縮小比率
-            let ratioVertical = get(opt, 'ratioVertical')
-            if (isnum(ratioVertical)) {
-                ratioVertical = cdbl(ratioVertical)
-            }
+            //ratioHorizontal為左側起算之水平縮小比率, ratioVertical為上方起算之垂直縮小比率, 非有限數視為未給而不位移
+            let rd = getOptReader('w-leaflet-vue', opt)
+            let ratioHorizontal = rd.num('ratioHorizontal', undefined)
+            let ratioVertical = rd.num('ratioVertical', undefined)
 
             //funLatLng
-            let funLatLng = get(opt, 'funLatLng')
+            let funLatLng = rd('funLatLng', null, isfun)
 
             //getBounds
             let bds = mapObject.getBounds()
@@ -2733,36 +1692,20 @@ export default {
             let latMax = latLng[0] + latRange / 2
             // console.log('lngMin', lngMin, 'lngMax', lngMax)
 
-            //lngMaxNew, lngNew
-            let lngMaxNew = null
-            let lngNew = null
-            if (isNumber(ratioHorizontal)) {
-                lngMaxNew = lngMax - lngRange * ratioHorizontal
-                lngNew = (lngMin + lngMaxNew) / 2
+            //latLngNew, 位移後之緯度夾於有效範圍: 低縮放層級時視野之緯度範圍大, 位移後可能超出
+            let latLngNew = [...latLng]
+            if (ratioVertical !== undefined) {
+                let latMinNew = latMin + latRange * ratioVertical
+                latLngNew[0] = Math.min(Math.max((latMinNew + latMax) / 2, -90), 90)
             }
-            // console.log('lngMaxNew', lngMaxNew, 'lngNew', lngNew)
-
-            //latMinNew, latNew
-            let latMinNew = null
-            let latNew = null
-            if (isNumber(ratioVertical)) {
-                latMinNew = latMin + latRange * ratioVertical
-                latNew = (latMinNew + latMax) / 2
-            }
-            // console.log('latMinNew', latMinNew, 'latNew', latNew)
-
-            //update latLng
-            let latLngNew = cloneDeep(latLng)
-            if (isNumber(ratioVertical)) {
-                latLngNew[0] = latNew
-            }
-            if (isNumber(ratioHorizontal)) {
-                latLngNew[1] = lngNew
+            if (ratioHorizontal !== undefined) {
+                let lngMaxNew = lngMax - lngRange * ratioHorizontal
+                latLngNew[1] = (lngMin + lngMaxNew) / 2
             }
             // console.log('latLngNew', latLngNew)
 
             //funLatLng
-            if (isfun(funLatLng)) {
+            if (funLatLng) {
                 latLngNew = funLatLng(latLng, {
                     bds,
                     lngRange,
@@ -2777,8 +1720,8 @@ export default {
                 })
             }
 
-            //panTo
-            mapObject.panTo(latLngNew)
+            //go
+            vo.getMover().go(needLatLng(latLngNew), null)
 
         },
 
@@ -2815,21 +1758,26 @@ export default {
 
         },
 
+        callSetsClick: function(type, msg) {
+            // console.log('methods callSetsClick', type, msg)
+
+            let vo = this
+
+            //fun, 點擊當下才讀取, 執行期更換、後補、移除皆即時生效
+            let fun = get(vo, `opt.${type}Click`, null)
+            if (isfun(fun)) {
+                fun(msg)
+            }
+
+        },
+
         clickPoint: function(ev, point, kpoint, pointSet, kpointSet, pointSets) {
             // console.log('methods clickPoint', ev, point, kpoint, pointSet, kpointSet, pointSets)
 
-            // let vo = this
+            let vo = this
 
-            //obj
-            let obj = point
-
-            //msg
-            let msg = { ev, point, kpoint, pointSet, kpointSet, pointSets }
-
-            //funSetsClick
-            if (isfun(get(obj, 'funSetsClick', null))) {
-                obj.funSetsClick(msg)
-            }
+            //callSetsClick
+            vo.callSetsClick('pointSets', { ev, point, kpoint, pointSet, kpointSet, pointSets })
 
         },
 
@@ -2838,8 +1786,8 @@ export default {
 
             let vo = this
 
-            //refObjects
-            let refObjects = get(vo, `$refs[${id}]`, [])
+            //refObjects, 直接以鍵取得, id可含小數點與中括號
+            let refObjects = vo.$refs[`feature:${id}`]
             // console.log('$refs', vo.$refs)
             // console.log('refObjects', refObjects)
 
@@ -2930,36 +1878,20 @@ export default {
         clickPolyline: function(ev, polylineSet, kpolylineSet, polylineSets) {
             // console.log('methods clickPolyline', ev, polylineSet, kpolylineSet, polylineSets)
 
-            // let vo = this
+            let vo = this
 
-            //obj
-            let obj = polylineSet
-
-            //msg
-            let msg = { ev, polylineSet, kpolylineSet, polylineSets }
-
-            //funSetsClick
-            if (isfun(get(obj, 'funSetsClick', null))) {
-                obj.funSetsClick(msg)
-            }
+            //callSetsClick
+            vo.callSetsClick('polylineSets', { ev, polylineSet, kpolylineSet, polylineSets })
 
         },
 
         clickPolygon: function(ev, polygonSet, kpolygonSet, polygonSets) {
             // console.log('methods clickPolygon', ev, polygonSet, kpolygonSet, polygonSets)
 
-            // let vo = this
+            let vo = this
 
-            //obj
-            let obj = polygonSet
-
-            //msg
-            let msg = { ev, polygonSet, kpolygonSet, polygonSets }
-
-            //funSetsClick
-            if (isfun(get(obj, 'funSetsClick', null))) {
-                obj.funSetsClick(msg)
-            }
+            //callSetsClick
+            vo.callSetsClick('polygonSets', { ev, polygonSet, kpolygonSet, polygonSets })
 
         },
 
@@ -2988,16 +1920,11 @@ export default {
 
             let vo = this
 
-            //obj
-            let obj = geojsonSet
-
             //parseGeojsonData
             let { msg } = vo.parseGeojsonData(ev, geojsonSet, kgeojsonSet, geojsonSets)
 
-            //funSetsClick
-            if (isfun(obj.funSetsClick)) {
-                obj.funSetsClick(msg)
-            }
+            //callSetsClick
+            vo.callSetsClick('geojsonSets', msg)
 
         },
 
@@ -3028,16 +1955,11 @@ export default {
 
             let vo = this
 
-            //obj
-            let obj = contourSet
-
             //parseContourData
             let { msg } = vo.parseContourData(ev, polygonSet, kpolygonSet, contourSet, kcontourSet, contourSets)
 
-            //funSetsClick
-            if (isfun(obj.funSetsClick)) {
-                obj.funSetsClick(msg)
-            }
+            //callSetsClick
+            vo.callSetsClick('contourSets', msg)
 
         },
 
@@ -3057,7 +1979,24 @@ export default {
         contourRefresh: function(data, contourSet, kcontourSet) {
             // console.log('methods contourRefresh', data, contourSet, kcontourSet)
 
-            // let vo = this
+            let vo = this
+
+            //warnBads, 無法計算之原因, 未給資料者不警告; 只給points可算出者, 為所給之門檻值或裁切所致
+            let fail = size(contourSet.points) === 0 ? '' : data.fail
+            let given = filter(['thresholds', 'polygonClipOuter', 'polygonsClipInner', 'polygonsContainInner'], (key) => size(contourSet[key]) > 0)
+            vo.warnBads('contourSets', kcontourSet, ['points'], [fail])
+            vo.warnBad('contourSets', kcontourSet, 'opt', fail === 'opt' ? `no contour of contourSets[${kcontourSet}] can be calculated with the given ${join(given, ', ')}, this set is skipped` : '')
+
+            //callFun, 呼叫使用端之函數, 拋錯者視為未回傳並記錄第一個錯誤
+            let errs = { getColor: data.errColor, legendTextFormater: null, legendTextExtra: null }
+            let callFun = (key, msg) => {
+                try {
+                    return isfun(contourSet[key]) ? contourSet[key](msg) : undefined
+                }
+                catch (err) {
+                    errs[key] = errs[key] || err
+                }
+            }
 
             //legends
             let legends = map(data.polygonSets, 'range')
@@ -3066,35 +2005,30 @@ export default {
                 // let t = range.text
                 let low = range.low
                 let up = range.up
-                let delimiter = '-'
-                if (isNumber(contourSet.legendNumDig)) {
+                if (contourSet.legendNumDig !== null) {
                     low = dig(range.low, contourSet.legendNumDig)
                     up = dig(range.up, contourSet.legendNumDig)
                 }
-                if (isfun(contourSet.legendTextFormater)) {
-                    let r = contourSet.legendTextFormater({ low, up, legends, index: k })
-                    low = get(r, 'low')
-                    up = get(r, 'up')
-                    delimiter = get(r, 'delimiter', delimiter) //使用delimiter視為預設值
-                }
-                return {
-                    low,
-                    up,
-                    delimiter,
-                }
+
+                //各欄不是字串或數字者維持原文字
+                let r = callFun('legendTextFormater', { low, up, legends, index: k })
+                return mapValues({ low, up, delimiter: '-' }, (v, key) => {
+                    let t = get(r, key)
+                    return isText(t) ? t : v
+                })
             }
 
             //legend
             let legend = map(data.polygonSets, (v, k) => {
 
                 //legendTextExtra
-                let textExt = ''
-                if (isfun(contourSet.legendTextExtra)) {
-                    textExt = contourSet.legendTextExtra({
-                        k,
-                        n: size(data.polygonSets),
-                        polygonSet: v,
-                    })
+                let textExt = callFun('legendTextExtra', {
+                    k,
+                    n: size(data.polygonSets),
+                    polygonSet: v,
+                })
+                if (!isText(textExt)) {
+                    textExt = ''
                 }
 
                 //r
@@ -3111,6 +2045,11 @@ export default {
 
             //reverse
             legend = reverse(legend)
+
+            //warnBad, 使用端函數拋錯, 每組每個函數只警告一次
+            each(errs, (err, key) => {
+                vo.warnBad('contourSets', kcontourSet, `${key}()`, err === null ? '' : `contourSets[${kcontourSet}].${key} throws an error, ${descThrow[key]}`, err)
+            })
 
             //save
             contourSet.legend = legend

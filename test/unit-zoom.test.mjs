@@ -76,6 +76,10 @@ describe('unit-zoom', function() {
             ['空物件', {}],
             ['空陣列', []],
             ['布林', true],
+            ['十六進位字串', '0x10'],
+            ['二進位字串', '0b11'],
+            ['Infinity', Infinity],
+            ['逾安全整數', 1e20],
         ]
         invalids.forEach(([name, v]) => {
             it(`${name} -> 7`, function() {

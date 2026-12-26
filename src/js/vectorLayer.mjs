@@ -141,10 +141,7 @@ let VectorLayer = Layer.extend({
     //開始新的顯示嘗試
     _start: function() {
         this._bWarn = false
-        if (!isestr(this._url)) {
-            this._warn(whyStyle)
-        }
-        else if (!this._createMap()) {
+        if (!this._createMap()) {
             this._warn(whyEngine)
         }
         else {

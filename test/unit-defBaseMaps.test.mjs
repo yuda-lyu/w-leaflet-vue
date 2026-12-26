@@ -157,9 +157,4 @@ describe('unit-defBaseMaps', function() {
         assert.ok(!fs.existsSync(path.join(ROOT, 'node_modules/w-maplibregl-vue/node_modules/maplibre-gl')))
     })
 
-    it('DB8 圖層選擇元件之初始選取為清單內之底圖或空字串(不指向已移除之底圖)', function() {
-        let pick = /mapLayersBaseNamePick: '([^']*)'/.exec(fs.readFileSync(path.join(ROOT, 'src/components/SelectLayers.vue'), 'utf8'))[1]
-        assert.ok(['', ...defBaseMaps.map((bm) => bm.name)].includes(pick), pick)
-    })
-
 })

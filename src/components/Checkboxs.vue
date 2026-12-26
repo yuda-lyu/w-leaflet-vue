@@ -1,7 +1,7 @@
 <template>
-    <div :changeItems="changeItems">
+    <div>
         <template
-            v-for="(item,kitem) in itemsTrans"
+            v-for="(item,kitem) in items"
         >
             <div
                 style="display:flex; margin:3px 0px; cursor:pointer;"
@@ -9,10 +9,12 @@
                 @click="clickItem(item)"
             >
                 <input
+                    ref="refInputs"
                     style="margin:0px 5px 0px 0px; padding:0px; height:20px;"
                     type="checkbox"
                     :value="item[keyTitle]"
-                    v-model="selects"
+                    :data-ind="kitem"
+                    :checked="item[keyValue]===true"
                 >
                 <div>
                     <div style="">{{item[keyTitle]}}</div>
@@ -25,9 +27,9 @@
 
 <script>
 import each from 'lodash-es/each.js'
-import cloneDeep from 'lodash-es/cloneDeep.js'
 
 
+//多選清單, 名稱可重複, 點選時送出toggle事件, 內容為點選時所見之該筆item(排序可能於同一輪內改變, 故不送序號), 由使用端改變items
 export default {
     components: {
     },
@@ -51,68 +53,23 @@ export default {
     },
     data: function() {
         return {
-            selects: null,
-            itemsTrans: [],
         }
     },
-    computed: {
-
-        changeItems: function() {
-            //console.log('computed changeItems')
-
-            let vo = this
-
-            //itemsTrans
-            vo.itemsTrans = cloneDeep(vo.items)
-
-            //select, 得要獨立出computed, 否則更改vo.itemsTrans會再觸發changeItems
-            vo.getSelect()
-
-            return ''
-        },
-
-    },
     methods: {
-
-        getSelect: function() {
-            //console.log('methods getSelect')
-
-            let vo = this
-
-            //nextTick
-            vo.$nextTick(() => {
-
-                //selects
-                let selects = []
-                each(vo.itemsTrans, (v) => {
-                    if (v[vo.keyValue] === true) {
-                        selects.push(v[vo.keyTitle])
-                    }
-                })
-                vo.selects = selects
-
-            })
-
-        },
 
         clickItem: function(item) {
             // console.log('methods clickItem', item)
 
             let vo = this
 
-            //change
-            each(vo.itemsTrans, (v) => {
-                if (v[vo.keyTitle] === item[vo.keyTitle]) {
-                    v[vo.keyValue] = !v[vo.keyValue]
-                }
-            })
+            //emit
+            vo.$emit('toggle', item)
 
-            //nextTick
+            //nextTick, 點在勾選框上時瀏覽器已自行切換, 而結果與切換前相同者Vue不會更新該框, 故須自行同步
             vo.$nextTick(() => {
-
-                //emit
-                vo.$emit('update:items', cloneDeep(vo.itemsTrans))
-
+                each(vo.$refs.refInputs, (el) => {
+                    el.checked = vo.items[el.dataset.ind][vo.keyValue] === true
+                })
             })
 
         },

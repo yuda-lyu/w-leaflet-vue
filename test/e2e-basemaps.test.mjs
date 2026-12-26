@@ -7,7 +7,7 @@ import path from 'path'
 import zlib from 'zlib'
 import { fileURLToPath, pathToFileURL } from 'url'
 import launchBrowser, { LAUNCH_HOOK_TIMEOUT_MS } from 'w-package-tools-e2e/src/launchBrowser.mjs'
-import { copyToCopy, runNodeInCopy } from './tools/toolgCopy.mjs'
+import { buildUmd } from './tools/toolgCopy.mjs'
 import { ORIGIN, RGB_TILE, RGB_WMS, URL_STYLE, blob, bluePoint, fulfillJson, fulfillStatus, fulfillTile, genHtml, genOpt, genStyle, getFiles, isBlue, isNear, isRed, measureStill, mvtTile, openCase, openCaseHttp, pixel, pngTile, ras, startTrace, styleTile, styleVector, vec, wms } from './tools/e2eBaseMaps.mjs'
 
 
@@ -17,6 +17,7 @@ let warnOf = (why) => `[w-leaflet-vue] 底圖「向量」之${why}, 該底圖暫
 let W_STYLE = warnOf('樣式檔無法取得或無法套用')
 let W_SOURCE = warnOf('主要來源無法取得')
 let W_ENGINE = warnOf('繪圖引擎無法啟動')
+let W_URL = '[w-leaflet-vue] invalid panelBaseMaps.baseMaps[0].url: must be a non-empty string, no layer is created for this base map'
 let STAT0 = { gl: 0, canvas: 0, layer: 0, worker: 0 }
 
 //同時可見之底圖容器之鍵值
@@ -113,12 +114,7 @@ describe('e2e-basemaps', function() {
 
     before(async function() {
         this.timeout(300000)
-        fs.rmSync(FD_TMP, { recursive: true, force: true })
-        copyToCopy(ROOT, FD_TMP, ['src', 'toolg/gDistRollupComps.mjs', 'package.json'])
-        let r = await runNodeInCopy(FD_TMP, ['toolg/gDistRollupComps.mjs'])
-        let fp = path.join(FD_TMP, 'dist', 'w-leaflet-vue.umd.js')
-        assert.ok(r.code === 0 && fs.existsSync(fp), `建置失敗(${r.code}): ${r.output.slice(-1500)}`)
-        files = getFiles(ROOT, fp)
+        files = getFiles(ROOT, await buildUmd(ROOT, FD_TMP))
     })
 
     after(function() {
@@ -721,8 +717,8 @@ describe('e2e-basemaps', function() {
         '服務說明檔500': { why: W_SOURCE, styles: { '/s': styleTile }, route: (r, u) => u.pathname === '/tj' && fulfillStatus(r, 500).then(() => true) },
         '圖磚全部500': { why: W_SOURCE, styles: { '/s': styleTile }, route: (r, u) => u.pathname.startsWith('/t/') && fulfillStatus(r, 500).then(() => true) },
         'worker被CSP擋下': { why: W_ENGINE, once: true, init: [[fastRetry]], styles: { '/s': styleVector }, page: { head: '<meta http-equiv="Content-Security-Policy" content="worker-src \'none\'">' } },
-        '網址為空字串': { why: W_STYLE, url: '' },
-        '網址未給': { why: W_STYLE, url: undefined },
+        '網址為空字串': { why: W_URL, url: '', noLayer: true },
+        '網址未給': { why: W_URL, url: undefined, noLayer: true },
     }
     for (let [name, c] of Object.entries(fails)) {
         it(`BM6 ${name}: 給一則說明原因之警告; 資料點照常, 平移、縮放、改尺寸、切換底圖皆可用`, async function() {
@@ -753,9 +749,11 @@ describe('e2e-basemaps', function() {
             assert.ok(await nBlue() > 100, '資料點仍在')
             assert.equal(x.warns().length, 1, '同一次顯示嘗試不重複警告')
             await x.pick('向量')
-            await x.until(() => x.warns().length, (n) => n > 1)
+            if (!c.noLayer) {
+                await x.until(() => x.warns().length, (n) => n > 1)
+            }
             await x.page.waitForTimeout(300)
-            assert.deepEqual([x.warns(), x.others()], [[c.why, c.why], []], '再次顯示仍失敗者再給一則')
+            assert.deepEqual([x.warns(), x.others()], [c.noLayer ? [c.why] : [c.why, c.why], []], '再次顯示仍失敗者再給一則; 網址無效者不建立圖層, 同一份資料只警告一次')
         })
     }
 
@@ -1311,6 +1309,19 @@ describe('e2e-basemaps', function() {
         }
         return x
     }
+    //時限不依時間到期者(limit給null): 等到count所計之下載皆已到達伺服器而不再增加, 才使其到期
+    //以縮短之時限使其到期者, 機器忙時再試後之載入亦會逾時而多一次再試, 偶發轉紅
+    let expire = async (x, count) => {
+        let n = 0
+        let nSame = 0
+        await x.until(() => {
+            let m = count()
+            nSame = m > 0 && m === n ? nSame + 1 : 0
+            n = m
+            return nSame
+        }, (v) => v >= 6)
+        assert.equal(await due(x), 1, '前提: 計時中')
+    }
 
     it('BM14 前提: 瀏覽器會快取帶 max-age 之失敗回應, 照預設再取得者為同一份而不到達伺服器', async function() {
         let x = await openCache('樣式檔', [503, fresh, ''], { delay: null, nBad: Infinity })
@@ -1353,7 +1364,8 @@ describe('e2e-basemaps', function() {
     ]) {
         it(`BM14 向量來源帶 sparse, ${name}, 其回應可被快取(503、不回應): 自動再試時越過快取而恢復; 其後照預設讀快取`, async function() {
             for (let bad of [targets['向量圖磚'][0], 'hang']) {
-                let x = await openCache('向量圖磚', bad, { limit: 2500, zMiss: zBad + 1, ...o })
+                let x = await openCache('向量圖磚', bad, { limit: null, zMiss: zBad + 1, ...o })
+                if (bad === 'hang') await expire(x, () => x.log.filter(([p]) => kind(p) === '圖磚' && levelOf(p) === zBad).length)
                 await x.until(x.shown, (v) => v)
                 let [firsts, rs] = x.retried()
                 let how = bad === 'hang' ? '不回應' : bad[0]
@@ -1433,7 +1445,8 @@ describe('e2e-basemaps', function() {
 
     it('BM14 逾時者亦為曾失敗: 再試時對同一網址越過快取(請求帶 no-cache), 首次則否', async function() {
         for (let [target, o, bad = 'hang'] of [['樣式檔', {}], ['服務說明檔', {}], ['服務說明檔', {}, json(null)], ['圖磚', {}], ['向量圖磚', {}], ['向量圖磚', at17]]) {
-            let x = await openCache(target, bad, { limit: 1500, ...o })
+            let x = await openCache(target, bad, { limit: null, ...o })
+            await expire(x, x.nTarget)
             await x.until(x.shown, (v) => v)
             assert.deepEqual([await x.shown(), x.warns().length], [true, 1], target)
             if (target.endsWith('圖磚')) {

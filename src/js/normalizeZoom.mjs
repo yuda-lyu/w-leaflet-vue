@@ -1,4 +1,4 @@
-import ispint from 'wsemi/src/ispint.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
 
 
 //預設顯示層級(內部用, 不用JSDoc以免被併入對外文件)
@@ -19,13 +19,11 @@ let zoomRange = Object.freeze({
 //回傳介於range.min~range.max之層級, 非正整數時取zoomDef(再夾於range)
 function normalizeZoom(v, range = zoomRange) {
 
-    //非正整數取預設值
-    if (!ispint(v)) {
-        v = zoomDef
-    }
+    //非正整數取預設值, 可為數字字串
+    let zoom = iseint(v, { min: 1 }) ? Number(v) : zoomDef
 
     //夾於可用範圍
-    return Math.min(Math.max(v, range.min), range.max)
+    return Math.min(Math.max(zoom, range.min), range.max)
 }
 
 

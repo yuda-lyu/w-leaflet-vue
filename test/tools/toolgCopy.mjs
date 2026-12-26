@@ -15,6 +15,19 @@ export function copyToCopy(root, dirCopy, list) {
 }
 
 
+//自當前src建置umd, 回傳其路徑; dirCopy為本測試專用之副本夾, 由呼叫端刪除
+export async function buildUmd(root, dirCopy) {
+    fs.rmSync(dirCopy, { recursive: true, force: true })
+    copyToCopy(root, dirCopy, ['src', 'toolg/gDistRollupComps.mjs', 'package.json'])
+    let r = await runNodeInCopy(dirCopy, ['toolg/gDistRollupComps.mjs'])
+    let fp = path.join(dirCopy, 'dist', 'w-leaflet-vue.umd.js')
+    if (r.code !== 0 || !fs.existsSync(fp)) {
+        throw new Error(`建置失敗(${r.code}): ${r.output.slice(-1500)}`)
+    }
+    return fp
+}
+
+
 //於副本夾執行node腳本, 回傳{ code, output }; 逾時即終止而code為null
 export function runNodeInCopy(dirCopy, args, timeoutMs = 280000) {
     return new Promise((resolve, reject) => {

@@ -28,7 +28,7 @@ A wrapper for vue2-leaflet.
 
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
-| WLeafletVue | [opt], [opt.center], [opt.zoom], [opt.panelBackgroundColor], [opt.panelBaseMaps.show], [opt.panelBaseMaps.baseMaps], opt.panelBaseMaps.baseMaps[i].name, opt.panelBaseMaps.baseMaps[i].url, [opt.panelBaseMaps.baseMaps[i].type], [opt.panelBaseMaps.baseMaps[i].layers], opt.panelBaseMaps.baseMaps[i].visible, [opt.panelBaseMaps.baseMaps[i].opacity], [opt.panelBaseMaps.baseMaps[i].colorShade], [opt.panelBaseMaps.baseMaps[i].maxzoom], [opt.panelBaseMaps.baseMaps[i].attribution], [opt.panelBaseMaps.position], [opt.panelBaseMaps.width], [opt.panelBaseMaps.maxWidth], [opt.panelBaseMaps.height], [opt.panelBaseMaps.maxHeight], [opt.panelBaseMaps.stopWheel], [opt.panelLabels.show], [opt.panelLabels.position], [opt.panelLabels.title], [opt.panelLabels.lng], [opt.panelLabels.lat], [opt.panelLabels.zoom], [opt.panelLabels.useItems], [opt.panelLabels.width], [opt.panelLabels.maxWidth], [opt.panelLabels.height], [opt.panelLabels.maxHeight], [opt.panelCompassRose.show], [opt.panelCompassRose.position], [opt.panelCompassRose.size], [opt.panelCompassRose.withPanel], [opt.panelCompassRose.iconSrcLight], [opt.panelCompassRose.iconSrcDark], [opt.panelCompassRose.iconSrc], [opt.panelZoom.show], [opt.panelZoom.position], [opt.panelScale.show], [opt.panelScale.position], [opt.panelItems.show], [opt.panelItems.position], [opt.panelItems.width], [opt.panelItems.maxWidth], [opt.panelItems.height], [opt.panelItems.maxHeight], [opt.panelItems.stopWheel], [opt.panelLegends.show], [opt.panelLegends.position], [opt.panelLegends.width], [opt.panelLegends.maxWidth], [opt.panelLegends.height], [opt.panelLegends.maxHeight], [opt.pointSets], [opt.pointSets[i].title], [opt.pointSets[i].msg], [opt.pointSets[i].order], [opt.pointSets[i].lineColor], [opt.pointSets[i].lineWidth], [opt.pointSets[i].fillColor], [opt.pointSets[i].size], [opt.pointSets[i].iconSrc], [opt.pointSets[i].iconSize], [opt.pointSets[i].iconAnchor], [opt.pointSets[i].popupAnchor], [opt.pointSets[i].visible], [opt.pointSets[i].points], [opt.pointSets[i].points[j].title], [opt.pointSets[i].points[j].msg], [opt.pointSets[i].points[j].lineColor], [opt.pointSets[i].points[j].lineWidth], [opt.pointSets[i].points[j].fillColor], [opt.pointSets[i].points[j].size], [opt.pointSets[i].points[j].latLng], [opt.pointSets[i].points[j].iconSrc], [opt.pointSets[i].points[j].iconSize], [opt.pointSets[i].points[j].iconAnchor], [opt.pointSets[i].points[j].popupAnchor], [opt.pointSetsClick], [opt.polylineSets], [opt.polylineSets[i].title], [opt.polylineSets[i].msg], [opt.polylineSets[i].order], [opt.polylineSets[i].lineColor], [opt.polylineSets[i].lineColorHover], [opt.polylineSets[i].lineWidth], [opt.polylineSets[i].lineWidthHover], [opt.polylineSets[i].latLngs], [opt.polylineSetsClick], [opt.polylineSets[i].visible], [opt.polygonSets], [opt.polygonSets[i].title], [opt.polygonSets[i].msg], [opt.polygonSets[i].order], [opt.polygonSets[i].lineColor], [opt.polygonSets[i].lineColorHover], [opt.polygonSets[i].lineWidth], [opt.polygonSets[i].lineWidthHover], [opt.polygonSets[i].fillColor], [opt.polygonSets[i].fillColorHover], [opt.polygonSets[i].latLngs], [opt.polygonSetsClick], [opt.polygonSets[i].visible], [opt.geojsonSets], [opt.geojsonSets[i].title], [opt.geojsonSets[i].msg], [opt.geojsonSets[i].order], [opt.geojsonSets[i].lineColor], [opt.geojsonSets[i].lineColorHover], [opt.geojsonSets[i].lineWidth], [opt.geojsonSets[i].lineWidthHover], [opt.geojsonSets[i].fillColor], [opt.geojsonSets[i].fillColorHover], [opt.geojsonSets[i].geojson], [opt.geojsonSetsClick], [opt.geojsonSets[i].visible], [opt.contourSets], [opt.contourSets[i].order], [opt.contourSets[i].gradient], [opt.contourSets[i].getColor], [opt.contourSets[i].lineColor], [opt.contourSets[i].lineColorHover], [opt.contourSets[i].lineWidth], [opt.contourSets[i].lineWidthHover], [opt.contourSets[i].fillOpacity], [opt.contourSets[i].fillOpacityHover], [opt.contourSets[i].changeStyleWhenHover], [opt.contourSets[i].legendNumDig], [opt.contourSets[i].legendTextFormater], [opt.contourSets[i].legendTextExtra], [opt.contourSets[i].polygonClipOuter], [opt.contourSets[i].polygonsClipInner], [opt.contourSets[i].polygonsContainInner], [opt.contourSets[i].thresholds], [opt.contourSets[i].points], [opt.contourSetsClick], [opt.contourSets[i].visible] |  |
+| WLeafletVue | [opt], [opt.center], [opt.zoom], [opt.panelBackgroundColor], [opt.panelBaseMaps.show], [opt.panelBaseMaps.baseMaps], [opt.panelBaseMaps.baseMaps[i].name], opt.panelBaseMaps.baseMaps[i].url, [opt.panelBaseMaps.baseMaps[i].type], [opt.panelBaseMaps.baseMaps[i].layers], [opt.panelBaseMaps.baseMaps[i].visible], [opt.panelBaseMaps.baseMaps[i].opacity], [opt.panelBaseMaps.baseMaps[i].colorShade], [opt.panelBaseMaps.baseMaps[i].maxzoom], [opt.panelBaseMaps.baseMaps[i].attribution], [opt.panelBaseMaps.position], [opt.panelBaseMaps.width], [opt.panelBaseMaps.maxWidth], [opt.panelBaseMaps.height], [opt.panelBaseMaps.maxHeight], [opt.panelBaseMaps.stopWheel], [opt.panelLabels.show], [opt.panelLabels.position], [opt.panelLabels.title], [opt.panelLabels.lng], [opt.panelLabels.lat], [opt.panelLabels.zoom], [opt.panelLabels.useItems], [opt.panelLabels.width], [opt.panelLabels.maxWidth], [opt.panelLabels.height], [opt.panelLabels.maxHeight], [opt.panelCompassRose.show], [opt.panelCompassRose.position], [opt.panelCompassRose.size], [opt.panelCompassRose.withPanel], [opt.panelCompassRose.iconSrcLight], [opt.panelCompassRose.iconSrcDark], [opt.panelCompassRose.iconSrc], [opt.panelZoom.show], [opt.panelZoom.position], [opt.panelScale.show], [opt.panelScale.position], [opt.panelItems.show], [opt.panelItems.position], [opt.panelItems.width], [opt.panelItems.maxWidth], [opt.panelItems.height], [opt.panelItems.maxHeight], [opt.panelItems.stopWheel], [opt.panelLegends.show], [opt.panelLegends.position], [opt.panelLegends.width], [opt.panelLegends.maxWidth], [opt.panelLegends.height], [opt.panelLegends.maxHeight], [opt.pointSets], [opt.pointSets[i].title], [opt.pointSets[i].msg], [opt.pointSets[i].order], [opt.pointSets[i].type], [opt.pointSets[i].lineColor], [opt.pointSets[i].lineWidth], [opt.pointSets[i].fillColor], [opt.pointSets[i].size], [opt.pointSets[i].iconSrc], [opt.pointSets[i].iconSize], [opt.pointSets[i].iconAnchor], [opt.pointSets[i].popupAnchor], [opt.pointSets[i].tooltipAnchor], [opt.pointSets[i].visible], [opt.pointSets[i].points], [opt.pointSets[i].points[j].title], [opt.pointSets[i].points[j].msg], [opt.pointSets[i].points[j].type], [opt.pointSets[i].points[j].lineColor], [opt.pointSets[i].points[j].lineWidth], [opt.pointSets[i].points[j].fillColor], [opt.pointSets[i].points[j].size], [opt.pointSets[i].points[j].id], [opt.pointSets[i].points[j].zIndexOffset], [opt.pointSets[i].points[j].latLng], [opt.pointSets[i].points[j].iconSrc], [opt.pointSets[i].points[j].iconSize], [opt.pointSets[i].points[j].iconAnchor], [opt.pointSets[i].points[j].popupAnchor], [opt.pointSets[i].points[j].tooltipAnchor], [opt.pointSetsClick], [opt.polylineSets], [opt.polylineSets[i].title], [opt.polylineSets[i].msg], [opt.polylineSets[i].order], [opt.polylineSets[i].lineColor], [opt.polylineSets[i].lineColorHover], [opt.polylineSets[i].lineWidth], [opt.polylineSets[i].lineWidthHover], [opt.polylineSets[i].latLngs], [opt.polylineSetsClick], [opt.polylineSets[i].visible], [opt.polygonSets], [opt.polygonSets[i].title], [opt.polygonSets[i].msg], [opt.polygonSets[i].order], [opt.polygonSets[i].lineColor], [opt.polygonSets[i].lineColorHover], [opt.polygonSets[i].lineWidth], [opt.polygonSets[i].lineWidthHover], [opt.polygonSets[i].fillColor], [opt.polygonSets[i].fillColorHover], [opt.polygonSets[i].latLngs], [opt.polygonSetsClick], [opt.polygonSets[i].visible], [opt.geojsonSets], [opt.geojsonSets[i].title], [opt.geojsonSets[i].msg], [opt.geojsonSets[i].order], [opt.geojsonSets[i].lineColor], [opt.geojsonSets[i].lineColorHover], [opt.geojsonSets[i].lineWidth], [opt.geojsonSets[i].lineWidthHover], [opt.geojsonSets[i].fillColor], [opt.geojsonSets[i].fillColorHover], [opt.geojsonSets[i].geojson], [opt.geojsonSetsClick], [opt.geojsonSets[i].visible], [opt.contourSets], [opt.contourSets[i].title], [opt.contourSets[i].msg], [opt.contourSets[i].order], [opt.contourSets[i].gradient], [opt.contourSets[i].getColor], [opt.contourSets[i].lineColor], [opt.contourSets[i].lineColorHover], [opt.contourSets[i].lineWidth], [opt.contourSets[i].lineWidthHover], [opt.contourSets[i].fillOpacity], [opt.contourSets[i].fillOpacityHover], [opt.contourSets[i].changeStyleWhenHover], [opt.contourSets[i].legendNumDig], [opt.contourSets[i].legendTextFormater], [opt.contourSets[i].legendTextExtra], [opt.contourSets[i].legendMsg], [opt.contourSets[i].polygonClipOuter], [opt.contourSets[i].polygonsClipInner], [opt.contourSets[i].polygonsContainInner], [opt.contourSets[i].thresholds], [opt.contourSets[i].points], [opt.contourSetsClick], [opt.contourSets[i].visible], [opt.imageSets], [opt.imageSets[i].title], [opt.imageSets[i].msg], [opt.imageSets[i].order], [opt.imageSets[i].image], [opt.imageSets[i].visible] | 事件:attrib-height |
 
 <!-- wpt:api:end -->
 
@@ -120,13 +120,87 @@ let opt = {
 ```
 
 - 需要金鑰或權杖之底圖服務,由使用端自行申請並寫入自給之 `url`,本套件不內建.
+- 不用底圖者給空陣列(`baseMaps: []`):不顯示底圖面板,也不請求任何底圖資源.未給 `baseMaps` 時沿用現行清單,首次為內建清單.
 - 向量底圖無法顯示時(不支援 WebGL2、樣式檔無法取得等),主控台有一則以 `[w-leaflet-vue]` 開頭之警告,資料圖層與面板照常可用;暫時性之失敗(含單次下載滿 30 秒未完成)會自行再試,尚未顯示成功者亦可再點選該底圖立即重試.已顯示之底圖其後圖磚下載失敗時不警告:向量底圖於移動地圖時即以上一層級之圖磚補上(較粗),該處移出視野再移回或改變縮放層級後恢復原解析度;圖磚與 WMS 底圖則須移出視野再移回,或改變縮放層級;服務之失敗回應可被瀏覽器快取者,移回或切走再切回時仍讀到同一份,須待快取到期或改變縮放層級.
-- 使用者縮放、平移後,層級與中心會寫回 `opt.zoom`、`opt.center`;觸控雙指縮放途中不寫回,放開手指而地圖回到整數層級後才寫回.
+- 使用者縮放、平移後,層級與中心會寫回 `opt.zoom`、`opt.center`;拖曳與觸控雙指縮放途中不寫回,放開而地圖停止後才寫回.
 - `attribution` 可用 HTML,顯示前會去除腳本等不安全內容,外觀設定仍保留;內容須由使用端自行確認來源.
 - 高度 300 px 上下之矮小地圖,左下角之縮放鈕可能蓋住左上角面板下緣之資料圖層勾選框;可縮小底圖面板(`opt.panelBaseMaps.maxHeight`)或移動縮放鈕(`opt.panelZoom.position`).
 - 列印與擷圖含向量底圖,須等底圖載入完成.
 
+### 設定值與資料之檢查
+
+- 各鍵未給、給 `null` 或給無效值時取預設,不拋錯;數字鍵可給數字字串,`NaN`、`Infinity`、`'0x10'` 等無效.各鍵之範圍與預設見 [docs](https://yuda-lyu.github.io/w-leaflet-vue/module-WLeafletVue.html).
+- 座標為 `[緯度, 經度]` 陣列,緯度須介於 -90 至 90.某一點、某一組或某張影像之資料無效時,只有它不顯示,面板列仍保留,主控台有一則以 `[w-leaflet-vue]` 開頭之警告,其他資料照常;改為有效後即顯示.
+- 底圖缺有效之 `url` 者同此:保留於面板而不顯示,並警告,其他底圖照常.
+- 等值線之 `gradient`、`getColor`、`thresholds`、`polygonClipOuter`、`polygonsClipInner`、`polygonsContainInner` 無效時取預設而照畫,並警告.使用端之 `getColor`、`legendTextFormater`、`legendTextExtra` 拋錯或回傳無效值時,該處取預設之顏色或文字,拋錯者另有警告.
+- 未給 `visible` 時,點、折線、多邊形與 GeoJSON 顯示,影像與等值線不顯示.執行期可只改 `visible`;使用者於面板切換後會寫回該組之 `visible`.
+- 執行期改變集合之資料後約 0.3 秒更新,其間之多次改變合併為一次;內容相同者不重建圖層,故父層重繪時每次給新物件亦可.
+
+### 使用限制
+
+- 圓點(`type: 'circle'`)與折線、多邊形、GeoJSON、等值線並存時,後四者收不到滑鼠移入與點擊;圖標型之點無此限制.
+- 單一點集合約以 4 萬點為上限,逾此即無法繪製;請分為多個集合.
+- 整個換掉 `opt`(而非改其內之鍵)後要呼叫元件之方法者(如 `panTo`、`modifyItemsVisible`),先等 `$nextTick`:元件於父層重繪後才收到新物件.
+- 集合內之函數(`getColor` 等)請給固定者;每次重繪皆給新函數者視為內容已變,會重建該型圖層.
+
+### 來源標示行之高度(`attrib-height` 事件)
+
+地圖左下角之來源標示行實際高度改變時,元件送出 `attrib-height` 事件,值為高度(單位 px),折行時為多行之高,初始即為 0 者不送.疊在地圖上之自有面板可依此讓位,不必查詢元件內部之 DOM.例如把自有面板放在該行之上:
+
+```vue
+<template>
+    <div style="position:relative; width:800px; height:500px;">
+        <w-leaflet-vue style="width:100%; height:100%;" :opt="opt" @attrib-height="attribHeight=$event"></w-leaflet-vue>
+        <div :style="{ position:'absolute', left:'60px', bottom:`${attribHeight+8}px`, zIndex:1000 }">自有面板</div>
+    </div>
+</template>
+
+<script>
+import WLeafletVue from 'w-leaflet-vue'
+
+export default {
+    components: { WLeafletVue },
+    data: function() {
+        return {
+            opt: {},
+            attribHeight: 0,
+        }
+    },
+}
+</script>
+```
+
+處理函數內可直接改變其他元素之位置與尺寸.短時間內連續改變時只送最後之高度;處理函數使該行高度又改變者,於下一次重繪後再送出改變後之高度,每次重繪最多送一次;元件銷毀後不再送出.
+
 ## Breaking changes
+
+### After 1.1.92
+
+Versions later than 1.1.92 check every option and every coordinate, and connect several documented options that had no effect. Changes relative to 1.1.92:
+
+1. **`visible` not given**: point, polyline, polygon and geojson sets are now shown. Set `visible: false` to keep them hidden. Image and contour sets stay hidden, as before.
+2. **`panTo` and `centerTo`** throw `invalid latLng: must be an array of a latitude between -90 and 90 and a longitude` for an invalid coordinate (previously `latLng is not an effective array`, or a Leaflet error). The value returned by `funLatLng` is checked in the same way, so returning nothing throws. Before the map exists both methods do nothing, even for an invalid coordinate. `{ lat, lng }` objects are no longer accepted as that return value or as coordinates of points, polylines and polygons.
+3. **Numbers**: numeric strings are accepted for numeric options. `NaN`, `±Infinity`, `'0x10'` and out-of-range values fall back to the default. `panelLegends.maxWidth: null` now means 300, not unlimited, and a non-boolean `changeStyleWhenHover` means `true`.
+4. **Invalid data**: an invalid set, point or image is skipped with one console warning instead of throwing or hiding the other sets. Its row in the layer panel stays.
+5. **Panels**: panel options given as `null`, `undefined` or an invalid value use their defaults.
+6. **Hover and point colors**: the hover keys of polyline, polygon and geojson sets (`lineColorHover`, `lineWidthHover`, `fillColorHover`) and `lineColor` of a single point now take effect. Hover keys that are not given equal the normal style, so geojson sets no longer turn pink on hover.
+7. **Click handlers** (`pointSetsClick` and the others) are read when the click happens, so replacing or removing them at runtime works. `funSetsClick` is no longer part of the objects passed to handlers and slots.
+8. **Icons**: the icon keys are resolved one by one, first from the point and then from its set. A valid `popupAnchor` or `tooltipAnchor` also applies to the default icon.
+9. **Class instances** given as sets or panel options are read as if not given. Use plain objects.
+10. **Several base maps with `visible: true`**: all of them are drawn as before, but the base map panel now selects the last one, which is the one on top.
+11. **Changing only `visible` at runtime** now takes effect. Assigning a set again with `visible: true` shows it even if the user hid it in the panel.
+12. **`panelBaseMaps.baseMaps: []`** now means no base map: no base map panel and no requests. Previously the built-in list was used, or the current list was kept when changed at runtime. Leave the key out to get the built-in list.
+13. **Moving the map at runtime**: changing `opt.center` or `opt.zoom` moves the map in one step, and the values written back to `opt` during the animation are no longer intermediate ones. A change made during an animation, or while the user is dragging or pinching, is applied after it, so the last value always wins.
+14. **Rows with the same title** in the layer panel are no longer toggled together. Each row toggles only its own set.
+15. **Contour options**: an invalid `gradient`, `getColor`, `thresholds`, `polygonClipOuter`, `polygonsClipInner` or `polygonsContainInner` falls back to its default with one console warning. Previously some of them stopped the whole map from rendering. `thresholds` may be given in any order, and a `gradient` that does not start at 0 or end at 1 is extended with its first and last color.
+16. **Functions of contour sets**: a field that `legendTextFormater` does not return, or that is not a string or a number, keeps the original text instead of becoming blank. If `getColor`, `legendTextFormater` or `legendTextExtra` throws, the default is used and one console warning is given.
+17. **Base map entries**: an entry without a valid `url` stays in the base map panel but is not drawn, with one console warning. Previously it could stop the map from being created. Only `visible: true` counts as visible; an `opacity` outside 0 to 1 means 1.
+18. **Timing of updates**: changed sets are drawn about 300 ms after the first change. Previously they were drawn 300 ms after the last change, so a parent that kept re-rendering delayed them forever.
+19. **`id`** of points and sets must be a non-empty string or a number. Other values use the default id.
+
+New in the same version: the `attrib-height` event (see above).
+
+### After 1.1.91
 
 Versions later than 1.1.91 change the built-in base maps, which are used when `opt.panelBaseMaps.baseMaps` is not given. Your own `baseMaps` keep working as before, with two exceptions: `type: 'style'` now means a vector base map, and `attribution` and `maxzoom` are now used when they are present.
 

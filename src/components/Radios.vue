@@ -1,18 +1,20 @@
 <template>
-    <div :changeItems="changeItems">
+    <div>
         <template
-            v-for="(item,kitem) in itemsTrans"
+            v-for="(item,kitem) in items"
         >
             <div
                 style="display:flex; align-items:center; margin:3px 0px;"
                 :key="kitem"
-                @click="clickItem(item)"
+                @click="clickItem(kitem)"
             >
                 <input
+                    ref="refInputs"
                     style="margin:0px 5px 0px 0px; padding:0px; cursor:pointer;"
                     type="radio"
                     :value="item[keyTitle]"
-                    v-model="select"
+                    :data-ind="kitem"
+                    :checked="kitem===select"
                 >
                 <span style="cursor:pointer;"> {{item[keyTitle]}}</span>
             </div>
@@ -22,9 +24,10 @@
 
 <script>
 import each from 'lodash-es/each.js'
-import cloneDeep from 'lodash-es/cloneDeep.js'
+import findLastIndex from 'lodash-es/findLastIndex.js'
 
 
+//單選清單, 以索引辨識各列(名稱可重複), 點選時送出select事件, 內容為該列之索引, 由使用端改變items
 export default {
     components: {
     },
@@ -44,71 +47,35 @@ export default {
     },
     data: function() {
         return {
-            select: null,
-            itemsTrans: [],
         }
     },
     computed: {
 
-        changeItems: function() {
-            //console.log('computed changeItems')
+        select: function() {
+            //console.log('computed select')
 
             let vo = this
 
-            //itemsTrans
-            vo.itemsTrans = cloneDeep(vo.items)
-
-            //getSelect
-            vo.getSelect()
-
-            return ''
+            //多列為true時取最後一列, 其疊於最上層而為實際看到者
+            return findLastIndex(vo.items, (v) => v[vo.keyValue] === true)
         },
 
     },
     methods: {
 
-        getSelect: function() {
-            //console.log('methods getSelect')
+        clickItem: function(ind) {
+            // console.log('methods clickItem', ind)
 
             let vo = this
 
-            //nextTick, 使用nextTick中斷computed偵測, 否則更改vo.itemsTrans會再觸發changeItems
-            vo.$nextTick(() => {
+            //emit
+            vo.$emit('select', ind)
 
-                //select
-                let select = null
-                each(vo.itemsTrans, (v) => {
-                    if (select === null && v[vo.keyValue] === true) {
-                        select = v[vo.keyTitle]
-                    }
+            //nextTick, 點在單選鈕上時瀏覽器已自行選取, 而結果與選取前相同者Vue不會更新該鈕, 故須自行同步
+            vo.$nextTick(() => {
+                each(vo.$refs.refInputs, (el) => {
+                    el.checked = Number(el.dataset.ind) === vo.select
                 })
-                vo.select = select
-
-            })
-
-        },
-
-        clickItem: function(item) {
-            // console.log('methods clickItem', item)
-
-            let vo = this
-
-            //change
-            each(vo.itemsTrans, (v) => {
-                if (v[vo.keyTitle] === item[vo.keyTitle]) {
-                    v[vo.keyValue] = true
-                }
-                else {
-                    v[vo.keyValue] = false
-                }
-            })
-
-            //nextTick
-            vo.$nextTick(() => {
-
-                //emit
-                vo.$emit('update:items', cloneDeep(vo.itemsTrans))
-
             })
 
         },

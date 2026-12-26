@@ -23,7 +23,7 @@ export default {
     props: {
         point: {
             type: Object,
-            default: () => {},
+            default: () => ({}),
         },
     },
     data: function() {

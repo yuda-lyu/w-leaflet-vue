@@ -47,15 +47,12 @@
 import WLeafletVue from './components/WLeafletVue.vue'
 import jv from 'w-jsonview-tree'
 
-function cloneDeep(v) {
-    return JSON.parse(JSON.stringify(v))
-}
-
 export default {
     components: {
         WLeafletVue,
     },
     data: function() {
+        let vo = this
         let pts2 = [
             [24.20, 121.27], [23.90, 120.97],
         ]
@@ -88,8 +85,7 @@ export default {
             },
         ]
         return {
-            cloneDeep,
-            'pointSets': cloneDeep(pointSets),
+            'pointSets': vo.cloneDeep(pointSets),
             pts2,
             pts3,
             'opt': {
@@ -118,6 +114,9 @@ export default {
         },
     },
     methods: {
+        cloneDeep: function(v) { //須置於元件內: 產生之範例頁不含模組層之函數
+            return JSON.parse(JSON.stringify(v))
+        },
         showOptJson: function() {
             let vo = this
             jv(vo.opt, document.querySelector('#optjson'), { expanded: true })

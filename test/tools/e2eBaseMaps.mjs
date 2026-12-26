@@ -1,4 +1,4 @@
-//e2e-basemaps之輔助: 測試頁、圖資替身、量測
+//e2e-*之輔助: 測試頁、圖資替身、量測
 //頁面以context.route供應(虛擬之http來源, 不開埠), 驗瀏覽器快取者改用本機http伺服器; 圖資皆為合成, 未列於替身之請求一律中止並記於x.leaks, 故不連外網
 import fs from 'fs'
 import http from 'http'
@@ -86,10 +86,10 @@ let pageTools = () => {
 
 
 //頁面HTML
-//  opt給null則不給元件opt; head為其他標頭; tail為元件掛載後之內容
-export let genHtml = ({ opt, w = 900, h = 600, style = '', head = '', tail = '', dir = '/' } = {}) => `<!DOCTYPE html><html><head><meta charset="utf-8">${head}
+//  opt給null則不給元件opt; head為其他標頭; tail為元件掛載後之內容; inner為元件標籤內之內容(slot); attrs為元件標籤之其他屬性
+export let genHtml = ({ opt, w = 900, h = 600, style = '', head = '', tail = '', inner = '', attrs = '', dir = '/' } = {}) => `<!DOCTYPE html><html><head><meta charset="utf-8">${head}
 <script src="${dir}vue.js"></script><script src="${dir}lib.js"></script><script src="${dir}leaflet.js"></script></head>
-<body style="margin:0"><div id="app"><div v-if="show" class="box" style="width:${w}px;height:${h}px;${style}"><w-leaflet-vue ref="m" style="width:100%;height:100%" ${opt === null ? '' : ':opt="opt"'}></w-leaflet-vue></div></div>${tail}
+<body style="margin:0"><div id="app"><div v-if="show" class="box" style="width:${w}px;height:${h}px;${style}"><w-leaflet-vue ref="m" style="width:100%;height:100%" ${opt === null ? '' : ':opt="opt"'} ${attrs}>${inner}</w-leaflet-vue></div></div>${tail}
 <script>(${pageTools})();
 window.vm=new Vue({el:'#app',components:{'w-leaflet-vue':window['w-leaflet-vue'].default||window['w-leaflet-vue']},data:{show:true,opt:${JSON.stringify(opt || {}).replace(/</g, '\\u003c')}}});
 </script></body></html>`
