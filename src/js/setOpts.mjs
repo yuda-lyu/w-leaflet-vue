@@ -1,5 +1,7 @@
+import cloneDeep from 'lodash-es/cloneDeep.js'
 import each from 'lodash-es/each.js'
 import get from 'lodash-es/get.js'
+import isEqual from 'lodash-es/isEqual.js'
 import oc from 'wsemi/src/color.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
@@ -243,6 +245,21 @@ function normContourSet(set, id) {
 }
 
 
+//複製點集合而與外部脫勾, 內容與前次之複本olds相同之點沿用該複本: 點數多時只複製有變者, 且其後以是否為同一物件即知有無改變
+function copyPointSets(sets, olds) {
+    return sets.map((set, k) => {
+        if (!isPlainObj(set) || !isarr(set.points)) {
+            return cloneDeep(set)
+        }
+        let old = get(olds, [k, 'points'], null)
+        let pointsOld = isarr(old) ? old : []
+        let r = cloneDeep({ ...set, points: [] })
+        r.points = Array.from(set.points, (v, i) => (isEqual(v, pointsOld[i]) ? pointsOld[i] : cloneDeep(v)))
+        return r
+    })
+}
+
+
 //點集合層級之值, 供各點沿用
 function normPointSet(set, id) {
     let rd = getOptReader(TAG, set)
@@ -313,4 +330,4 @@ function normPoint(id, point, def) {
 }
 
 
-export { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, normPointSet, normPoint }
+export { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, copyPointSets, normPointSet, normPoint }

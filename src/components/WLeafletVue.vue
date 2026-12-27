@@ -488,96 +488,38 @@
                 </l-polyline>
             </l-layer-group>
 
-            <!-- 點圖層 -->
-            <l-layer-group
+            <!-- 點圖層, 一個集合一個元件, 圓點與圖標由LwPoints直接以Leaflet建立 -->
+            <LwPoints
                 :key="'pointSet:'+kpointSet"
                 :ref="'group:pointSet:'+kpointSet"
-                :name="pointSet.title"
-                :visible.sync="pointSet.visible"
+                :pointSet="pointSet"
+                @click="(ev,point,kpoint)=>{clickPoint(ev,point,kpoint,pointSet,kpointSet,pointSets)}"
                 v-for="(pointSet,kpointSet) in pointSets"
             >
 
                 <template
-                    v-for="(point,kpoint) in pointSet.points"
+                    v-slot:tooltip="props"
+                    v-if="$scopedSlots['point-tooltip']"
                 >
-
-                    <!-- 沒有指定zIndexOffset時, l-marker會因為重繪而更換z-index, 不能保證數據順序為展示順據 -->
-                    <l-marker
-                        :ref="'feature:'+point.id"
-                        :key="'point:'+kpoint"
-                        :latLng="point.useLatLng"
-                        :icon="point.icon"
-                        :zIndexOffset="point.zIndexOffset"
-                        @click="(ev)=>{clickPoint(ev,point,kpoint,pointSet,kpointSet,pointSets)}"
-                        v-if="point.type==='icon' && point.useLatLng"
-                    >
-
-                        <TooltipPoint
-                            :point="point"
-                        >
-                            <template v-slot>
-                                <slot
-                                    name="point-tooltip"
-                                    :point="point"
-                                    :pointSet="pointSet"
-                                ></slot>
-                            </template>
-                        </TooltipPoint>
-
-                        <PopupPoint
-                            :point="point"
-                        >
-                            <template v-slot>
-                                <slot
-                                    name="point-popup"
-                                    :point="point"
-                                    :pointSet="pointSet"
-                                ></slot>
-                            </template>
-                        </PopupPoint>
-
-                    </l-marker>
-
-                    <!-- l-circle-marker不支援zIndexOffset; 預設之markerPane會另建鋪滿地圖之畫布而使下方圖徵收不到滑鼠事件, 故指定與其他圖徵同一畫布 -->
-                    <l-circle-marker
-                        pane="overlayPane"
-                        :ref="'feature:'+point.id"
-                        :key="'point:'+kpoint"
-                        :latLng="point.useLatLng"
-                        v-bind="point.style"
-                        @click="(ev)=>{clickPoint(ev,point,kpoint,pointSet,kpointSet,pointSets)}"
-                        v-if="point.type==='circle' && point.useLatLng"
-                    >
-
-                        <TooltipPoint
-                            :point="point"
-                        >
-                            <template v-slot>
-                                <slot
-                                    name="point-tooltip"
-                                    :point="point"
-                                    :pointSet="pointSet"
-                                ></slot>
-                            </template>
-                        </TooltipPoint>
-
-                        <PopupPoint
-                            :point="point"
-                        >
-                            <template v-slot>
-                                <slot
-                                    name="point-popup"
-                                    :point="point"
-                                    :pointSet="pointSet"
-                                ></slot>
-                            </template>
-                        </PopupPoint>
-
-                    </l-circle-marker>
-
+                    <slot
+                        name="point-tooltip"
+                        :point="props.point"
+                        :pointSet="props.pointSet"
+                    ></slot>
                 </template>
 
-            </l-layer-group>
+                <template
+                    v-slot:popup="props"
+                    v-if="$scopedSlots['point-popup']"
+                >
+                    <slot
+                        name="point-popup"
+                        :point="props.point"
+                        :pointSet="props.pointSet"
+                    ></slot>
+                </template>
+
+            </LwPoints>
 
         </l-map>
 
@@ -606,6 +548,7 @@ import sortBy from 'lodash-es/sortBy.js'
 import throttle from 'lodash-es/throttle.js'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isstr from 'wsemi/src/isstr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
@@ -617,14 +560,13 @@ import dig from 'wsemi/src/dig.mjs'
 import domResize from 'w-component-vue/src/js/domResize.mjs'
 import 'leaflet/dist/leaflet.css'
 import { Icon, ImageOverlay, Path } from 'leaflet'
-import { LMap, LTileLayer, LControl, LControlAttribution, LControlZoom, LControlScale, LLayerGroup, LMarker, LCircleMarker, LPolyline, LPolygon, LImageOverlay, LWMSTileLayer } from 'vue2-leaflet'
+import { LMap, LTileLayer, LControl, LControlAttribution, LControlZoom, LControlScale, LLayerGroup, LPolyline, LPolygon, LImageOverlay, LWMSTileLayer } from 'vue2-leaflet'
 import LwGeoJson from './LwGeoJson.vue'
 import LwContour from './LwContour.vue'
+import LwPoints from './LwPoints.vue'
 import Radios from './Radios.vue'
 import Checkboxs from './Checkboxs.vue'
-import PopupPoint from './PopupPoint.vue'
 import PopupRegion from './PopupRegion.vue'
-import TooltipPoint from './TooltipPoint.vue'
 import TooltipRegion from './TooltipRegion.vue'
 import TextLoc from './TextLoc.vue'
 import normalizeZoom, { zoomRange } from '../js/normalizeZoom.mjs'
@@ -635,7 +577,7 @@ import { descLatLng, needLatLng, toLatLng } from '../js/latLng.mjs'
 import createMapMover from '../js/mapMover.mjs'
 import readPanel from '../js/panelOpts.mjs'
 import raisePaths from '../js/raisePaths.mjs'
-import { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, normPointSet, normPoint } from '../js/setOpts.mjs'
+import { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, copyPointSets, normPointSet, normPoint } from '../js/setOpts.mjs'
 import createVectorLayer from '../js/vectorLayer.mjs'
 
 
@@ -743,7 +685,7 @@ function isText(v) {
  * @vue-prop {String} [opt.pointSets[i].iconSrc=詳見程式碼] 輸入第i個點集合的顯示圖標來源字串，可使用base64格式或網址，type為'icon'時使用；iconSrc、iconSize、iconAnchor三者皆須有效才使用自訂圖標，否則一律使用預設圖標，預設為google map的點圖標，預設值詳見程式碼
  * @vue-prop {Array} [opt.pointSets[i].iconSize=[24,40]] 輸入第i個點集合的顯示圖標尺寸陣列，使用[寬,高]，長寬皆須大於0，單位px，任一無效則整個陣列視為未給，預設[24,40]
  * @vue-prop {Array} [opt.pointSets[i].iconAnchor=[12,40]] 輸入第i個點集合的顯示圖標的實際定位位置陣列，由圖標左上角代表實際定位點起算，往左移動為+x，往上移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，使用自訂圖標時須給予，預設圖標為[12,40]
- * @vue-prop {Array} [opt.pointSets[i].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-16]；圓點不使用此鍵，固定為[0,-size/1.5]
+ * @vue-prop {Array} [opt.pointSets[i].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-16]；圖標之popup實際位移為所給值之兩倍(Leaflet之圖標與popup各加一次，預設值即依此調校)，tooltip為一倍再加tooltipAnchor；圓點不使用此鍵，popup與tooltip皆固定為[0,-size/1.5]
  * @vue-prop {Array} [opt.pointSets[i].tooltipAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的圖標顯示tooltip時另加的指向位置陣列，格式同popupAnchor，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-40/3.5]；圓點不使用此鍵
  * @vue-prop {Boolean} [opt.pointSets[i].visible=true] 輸入是否顯示第i個點集合布林值，預設為true
  * @vue-prop {Array} [opt.pointSets[i].points=[]] 輸入第i個點集合的各點數據陣列，各元素為物件或為緯經度陣列，也就是[{p1},{p2},...]或是[[p1lat,p1lng],[p2lat,p2lng],...]，預設為[]
@@ -760,7 +702,7 @@ function isText(v) {
  * @vue-prop {String} [opt.pointSets[i].points[j].iconSrc=詳見程式碼] 輸入第i個點集合的第j個點的顯示圖標來源字串，可使用base64格式或網址，type為'icon'時使用；iconSrc、iconSize、iconAnchor三者皆須有效才使用自訂圖標，否則一律使用預設圖標；未給或無效之鍵各自沿用該集合之值，預設為google map的點圖標，預設值詳見程式碼
  * @vue-prop {Array} [opt.pointSets[i].points[j].iconSize=[24,40]] 輸入第i個點集合的第j個點的顯示圖標尺寸陣列，使用[寬,高]，長寬皆須大於0，單位px，任一無效則整個陣列視為未給，預設[24,40]
  * @vue-prop {Array} [opt.pointSets[i].points[j].iconAnchor=[12,40]] 輸入第i個點集合的第j個點的顯示圖標的實際定位位置陣列，由圖標左上角代表實際定位點起算，往左移動為+x，往上移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，使用自訂圖標時須給予，預設圖標為[12,40]
- * @vue-prop {Array} [opt.pointSets[i].points[j].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的第j個點的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-16]；圓點不使用此鍵，固定為[0,-size/1.5]
+ * @vue-prop {Array} [opt.pointSets[i].points[j].popupAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的第j個點的顯示popup或tooltip時的指向位置陣列，由實際定位點起算，往右移動為+x，往下移動為+y，x與y單位px，需給予[x,y]，任一無效則整個陣列視為未給，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-16]；圖標之popup實際位移為所給值之兩倍(Leaflet之圖標與popup各加一次，預設值即依此調校)，tooltip為一倍再加tooltipAnchor；圓點不使用此鍵，popup與tooltip皆固定為[0,-size/1.5]
  * @vue-prop {Array} [opt.pointSets[i].points[j].tooltipAnchor=[0,-iconSize[1]/1.5]] 輸入第i個點集合的第j個點的圖標顯示tooltip時另加的指向位置陣列，格式同popupAnchor，自訂圖標預設[0,-iconSize[1]/1.5]，預設圖標為[0,-40/3.5]；圓點不使用此鍵
  * @vue-prop {Function} [opt.pointSetsClick=function(){}] 輸入全域點集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
  * @vue-prop {Array} [opt.polylineSets=[]] 輸入折線集合陣列，各元素為物件，預設[]
@@ -844,19 +786,16 @@ export default {
         LControlZoom,
         LControlScale,
         LLayerGroup,
-        LMarker,
-        LCircleMarker,
         LPolyline,
         LPolygon,
         LImageOverlay,
         LWMSTileLayer,
         LwGeoJson,
         LwContour,
+        LwPoints,
         Radios,
         Checkboxs,
-        PopupPoint,
         PopupRegion,
-        TooltipPoint,
         TooltipRegion,
         TextLoc,
     },
@@ -906,8 +845,10 @@ export default {
 
         vo.mover = null //地圖之移動, 見mapMover
         vo.setsEff = {} //各型集合上次處理之內容(不含visible)
+        vo.pointSetsNorm = [] //各點集合上次正規化之結果, 供沒變之點沿用, 見changePointSets
         vo.visibles = {} //各型集合內無法寫回visible者之顯隱, 見getVisibles
         vo.bads = {} //各型集合與底圖各筆已警告之訊息, 見warnBad
+        vo.isBadVisible = false //modifyItemsVisible是否已警告過
 
         //各型集合各自延遲重建, 已排定者不因再次改變而重新計時, 執行時讀當下之opt
         vo.runs = mapValues(visibleDef, (v, type) => {
@@ -952,8 +893,10 @@ export default {
         })
 
         //stop, 子元件(含地圖)於此之後才移除
+        //由移動途中之事件處理函數移除元件者, Leaflet其後仍送出moveend, vue2-leaflet據以延後執行者會讀取已移除之地圖
         let mover = vo.getMover()
         if (mover) {
+            vo.getMapObject().off('moveend', vo.$refs.lmap.debouncedMoveEndHandler)
             mover.stop()
         }
 
@@ -1093,13 +1036,9 @@ export default {
 
             let vo = this
 
-            //getLayers, 點由插槽取得: 其次序即清單之次序, 圖層群組則依建立之先後列舉, 執行期才變為有效之點會列於最後
-            let getLayers = (type, k) => {
-                let group = get(vo.$refs, [`group:${type}:${k}`, 0])
-                if (type === 'pointSet') {
-                    return map(get(group, '$slots.default'), 'componentInstance.mapObject')
-                }
-                return [get(group, 'mapObject')]
+            //getLayer, 點集合由其元件整組依清單次序移到最上, 其餘為圖層群組
+            let getLayer = (type, k) => {
+                return get(vo.$refs, [`group:${type}:${k}`, 0, type === 'pointSet' ? 'layers' : 'mapObject'])
             }
 
             //kinds, 影像與圖形各自重排(分屬圖元素與畫布), 各型依模板之次序
@@ -1117,7 +1056,7 @@ export default {
                 kind.waiting = true
                 vo.$nextTick(() => {
                     kind.waiting = false
-                    raisePaths(filter(flatMap(kind.types, (type) => flatMap(vo[`${type}s`], (v, k) => getLayers(type, k)))))
+                    raisePaths(filter(flatMap(kind.types, (type) => map(vo[`${type}s`], (v, k) => getLayer(type, k)))))
                 })
             }
             mapObject.on('layeradd', add)
@@ -1404,13 +1343,24 @@ export default {
             //getEff, 各組之內容不含visible; 類別實例等視為未給者不轉為一般物件
             let getEff = (sets) => map(sets, (v) => (isPlainObj(v) ? omit(v, 'visible') : v))
 
+            //olds
+            let olds = vo.setsEff[type] || []
+
+            //copyPointSets, 點數量多, 逐點比對並只複製有變者, 其後之比對不再走訪沒變之點
+            let isPoint = type === 'pointSets'
+            if (isPoint) {
+                sets = copyPointSets(sets, olds)
+            }
+
             //check, 父層持續重繪而每次皆給新物件者會頻繁至此, 故先比對, 有變更才複製
-            if (isEqual(vo.setsEff[type] || [], getEff(sets))) {
+            if (isEqual(olds, getEff(sets))) {
                 return null
             }
 
             //以cloneDeep與外部脫勾, 但值為函數不會脫勾
-            sets = cloneDeep(sets)
+            if (!isPoint) {
+                sets = cloneDeep(sets)
+            }
             vo.setsEff[type] = getEff(sets)
 
             //非物件之元素視為空物件, 保留其索引
@@ -1504,13 +1454,20 @@ export default {
 
             let vo = this
 
+            //norms
+            let norms = vo.pointSetsNorm
+            vo.pointSetsNorm = []
+
             return map(sets, (set, kset) => {
 
                 //r
                 let r = normPointSet(set, `pointSet-${kset}`)
 
-                //iconSet, 點未自帶圖標鍵者共用
-                let iconSet = new Icon(mergeIcon(r.icon))
+                //norm, 集合供各點沿用之值與上次相同者, 沿用上次之結果; iconSet為點未自帶圖標鍵者共用
+                let norm = norms[kset]
+                if (!norm || !isEqual([norm.def, norm.icon], [r.def, r.icon])) {
+                    norm = { def: r.def, icon: r.icon, iconSet: new Icon(mergeIcon(r.icon)), items: [] }
+                }
 
                 //iconCircle, 圓點無圖標, 只供彈窗與提示取得錨點, 半徑相同者共用
                 let iconCircles = new Map()
@@ -1527,35 +1484,41 @@ export default {
                     return iconCircles.get(radius)
                 }
 
-                //points
-                let nSkip = 0
-                let points = map(r.points, (v, kpoint) => {
+                //items, 沒變之點(複本為同一物件, 見takeSets)沿用; 曾開啟提示或彈窗者已轉為響應式並交給插槽, 可能被改過而不沿用
+                let items = map(r.points, (v, kpoint) => {
+                    let item = norm.items[kpoint]
+                    if (item && item.v === v && !item.point.__ob__) {
+                        return item
+                    }
 
                     //normPoint
                     let { point, skip, icon, style } = normPoint(`pointSet-${kset}-point-${kpoint}`, v, r.def)
-                    if (skip) {
-                        nSkip++
-                    }
 
                     if (style === null) {
-                        point.icon = icon === null ? iconSet : new Icon(mergeIcon(r.icon, icon))
+                        point.icon = icon === null ? norm.iconSet : new Icon(mergeIcon(r.icon, icon))
                     }
                     else {
                         point.style = style
                         point.icon = getIconCircle(style.radius)
                     }
 
-                    return point
+                    return { v, point, skip }
                 })
+                vo.pointSetsNorm[kset] = { ...norm, items }
+
+                //points
+                let points = map(items, 'point')
 
                 //warnBad, 每組合計一次而不逐點
+                let nSkip = size(filter(items, 'skip'))
                 vo.warnBad('pointSets', kset, 'points', nSkip === 0 ? '' : `invalid pointSets[${kset}].points[].latLng: ${descLatLng}, ${nSkip} of ${size(points)} points are skipped`)
 
-                return {
+                //points設為不可重新定義, 使Vue不逐點轉為響應式; 開啟提示或彈窗之點才轉, 見LwPoints
+                return Object.defineProperty({
                     ...set,
                     ...r.base,
                     points,
-                }
+                }, 'points', { configurable: false })
             })
         },
 
@@ -1687,7 +1650,14 @@ export default {
 
             //process
             each(vo.items, (v, k) => {
-                vo.setItemVisible(v, Boolean(fun(v, k)))
+                let b = fun(v, k)
+                if (isbol(b)) {
+                    vo.setItemVisible(v, b)
+                }
+                else if (!vo.isBadVisible) {
+                    vo.isBadVisible = true
+                    console.warn('[w-leaflet-vue] invalid return value of the function given to modifyItemsVisible: must be a boolean, the item is not changed')
+                }
             })
 
         },
@@ -1827,6 +1797,9 @@ export default {
 
             let vo = this
 
+            //各點交給使用端後可能被改過, 下次改資料時不沿用
+            vo.pointSetsNorm = []
+
             //callSetsClick
             vo.callSetsClick('pointSets', { ev, point, kpoint, pointSet, kpointSet, pointSets })
 
@@ -1836,6 +1809,17 @@ export default {
             // console.log('methods popupFeatureById', id)
 
             let vo = this
+
+            //latLngPoint, 由各點集合依序查詢, 先於其他型別; 地圖尚未就緒時沒有其元件
+            let latLngPoint
+            each(vo.pointSets, (v, k) => {
+                let layers = get(vo.$refs, [`group:pointSet:${k}`, 0, 'layers'])
+                latLngPoint = layers ? layers.openPopupById(id) : undefined
+                return latLngPoint === undefined
+            })
+            if (latLngPoint !== undefined) {
+                return latLngPoint
+            }
 
             //refObjects, 直接以鍵取得, id可含小數點與中括號
             let refObjects = vo.$refs[`feature:${id}`]
@@ -1864,14 +1848,12 @@ export default {
                 // console.log(err)
             }
 
-            //latLng
+            //latLng, 本次沒有開啟(沒有內容、未顯示)者為null, 不可取上次開啟之座標
             let latLng = null
-            try {
-                let r = mapObject._popup.getLatLng()
+            let popup = mapObject._popup
+            if (popup && popup.isOpen()) {
+                let r = popup.getLatLng()
                 latLng = [r.lat, r.lng]
-            }
-            catch (err) {
-                // console.log(err)
             }
             // console.log('latLng', latLng)
 

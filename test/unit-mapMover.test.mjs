@@ -21,6 +21,7 @@ let genMap = ({ zoom = 8, animate = true, max = 18 } = {}) => {
         center: C,
         calls: [],
         _animatingZoom: false,
+        _mapPane: {},
         _panAnim: null,
         touchZoom: { _zooming: false, _moved: false },
         dragging: { moving: () => m.drag },
@@ -196,6 +197,10 @@ describe('unit-mapMover', function() {
         m.center = 'drag'
         mv.go(null, 6)
         assert.deepEqual(m.calls[2], ['drag', 6])
+        mv.go(B, 5)
+        m.center = 'drag2' //到位後未經resume而使用者即拖曳
+        mv.go(null, 7)
+        assert.deepEqual(m.calls[4], ['drag2', 7])
     })
 
     it('MM9 平移中尺寸改變: resume 重新移動至目標', function() {
@@ -250,7 +255,7 @@ describe('unit-mapMover', function() {
         m.startZoom()
         mv.go(A, null)
         m.endZoom()
-        Object.assign(m, { _animatingZoom: true, _panAnim: { _inProgress: true }, drag: true, touchZoom: { _zooming: true, _moved: true, _animRequest: 7 } })
+        Object.assign(m, { _animatingZoom: true, _panAnim: { _inProgress: true, off: () => cancelled.push('平移之監聽') }, drag: true, touchZoom: { _zooming: true, _moved: true, _animRequest: 7 } })
         mv.stop()
         assert.equal(mv.isMoving(), true, '補做尚未執行, 不寫回途中之視野')
         assert.equal(m.panBy([1, 1]), m)
@@ -262,8 +267,8 @@ describe('unit-mapMover', function() {
         late = 0
         await tick()
         mv.go(B, 5)
-        assert.deepEqual([m.nOn(), m.calls, late, cancelled], [0, [[C, 9]], 0, [7]])
-        assert.deepEqual([m._animatingZoom, m._panAnim._inProgress, m.touchZoom._zooming], [false, false, false])
+        assert.deepEqual([m.nOn(), m.calls, late, cancelled], [0, [[C, 9]], 0, [7, '平移之監聽']])
+        assert.deepEqual([m._animatingZoom, m._panAnim._inProgress, m.touchZoom._zooming, m.drag], [false, false, false, false])
     })
 
     it('MM12 使用端改過地圖之層級上下限: 以地圖實際採用之層級判定, 到位後不停在等待, 其後之要求照常執行', async function() {
@@ -337,6 +342,39 @@ describe('unit-mapMover', function() {
         m.fire('moveend')
         await tick()
         assert.deepEqual(m.calls, [[A, 8]])
+    })
+
+    it('MM16 移動途中使用端之處理函數拋錯: 照常拋出一次, 而移動仍做完並記下狀態; 地圖自身拋錯者亦照常拋出, 地圖已移除者不拋出', async function() {
+        let { m, mv } = gen()
+        mv.go(A, null)
+        let isOn = true
+        m.on('moveend', () => {
+            if (isOn) throw new Error('使用端')
+        })
+        let fire = m.fire
+        assert.throws(() => mv.go(null, 9), /^Error: 使用端$/, '改層級時中斷平移而發出moveend')
+        assert.equal(m.fire, fire, '地圖之fire已還原')
+        isOn = false
+        assert.equal(mv.isMoving(), true, '縮放尚未開始亦為移動中')
+        m.startZoom()
+        m.endZoom()
+        await tick()
+        assert.deepEqual([m.center, m.zoom, mv.isMoving(), m.calls.length], [A, 9, false, 2])
+        //其後使用者之縮放仍視為使用者之操作, 不誤認為自己所發
+        mv.go(B, null)
+        m.startZoom(C, 8)
+        m._panAnim._inProgress = false
+        m.endZoom()
+        await tick()
+        assert.deepEqual(m.calls.slice(2), [[B, 9], [B, 8]])
+        //地圖自身拋錯
+        m.setView = () => {
+            throw new Error('地圖')
+        }
+        m.endPan()
+        assert.throws(() => mv.go(A, null), /^Error: 地圖$/)
+        delete m._mapPane
+        assert.doesNotThrow(() => mv.go(C, null))
     })
 
 })

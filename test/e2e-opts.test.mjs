@@ -30,8 +30,12 @@ let pageTools = () => {
     let text = (el) => (el ? el.textContent.trim() : '')
     let boxes = (type) => [...document.querySelectorAll(`.clsPanel input[type=${type}]`)]
     window.P = () => window.vm.$refs.m
-    //圖層: 點、折線、多邊形之元件以id置於$refs
-    window.layer = (id) => ((window.P().$refs[`feature:${id}`] || [])[0] || {}).mapObject
+    //圖層: 折線與多邊形之元件以id置於$refs(改前之版本點亦然), 點由各點集合之元件以id取得
+    window.layer = (id) => {
+        let { $refs, pointSets } = window.P()
+        let refs = $refs[`feature:${id}`]
+        return refs ? refs[0].mapObject : pointSets.map((v, k) => $refs[`group:pointSet:${k}`]?.[0].layers?.getById(id)).find(Boolean)
+    }
     window.on = (id) => Boolean(window.layer(id) && window.map().hasLayer(window.layer(id)))
     //畫面上之圖形
     window.shapes = () => ({
@@ -904,7 +908,7 @@ describe('e2e-opts', function() {
             await check('再次指定 true')
         })
 
-        it('OS3 modifyItemsVisible 與面板之寫回: 未宣告 visible 者父層亦得知, 回傳值一律轉為布林, 圖層、勾選、opt 三者一致; opt 該筆不是物件者只更新內部', async function() {
+        it('OS3 modifyItemsVisible 與面板之寫回: 未宣告 visible 者父層亦得知, 回傳非布林者該項不變更並只警告一次, 圖層、勾選、opt 三者一致; opt 該筆不是物件者只更新內部', async function() {
             let x = await open(genOpt(base, {
                 pointSets: [{ title: 'p', points: [[23, 120]] }, null],
                 contourSets: [{ title: 'c', points: grid(), lineColor: 'rgba(1,2,3,1)' }],
@@ -920,12 +924,13 @@ describe('e2e-opts', function() {
                 drawn: [window.shapes().circle > 0, window.bands('rgba(1,2,3,1)').length > 0],
                 inner: window.P().pointSets[1].visible,
             }))
-            for (let [v, b] of [[1, true], [0, false], ['a', true], [undefined, false], [true, true]]) {
+            for (let [v, b] of [[true, true], [0, true], [undefined, true], [false, false], [1, false], ['a', false], [true, true]]) {
                 await x.run((v) => window.P().modifyItemsVisible(() => v), v)
                 let want = { rows: [b, b, b], opt: [b, null, b], drawn: [b, b], inner: b }
                 assert.deepEqual(await x.until(state, (r) => JSON.stringify(r) === JSON.stringify(want)), want, `回傳 ${show(v)}`)
             }
-            assert.deepEqual(await x.run(() => window.__log), [true, false, true, false, true], '父層得知每次改變, 含原未宣告者')
+            assert.deepEqual(await x.run(() => window.__log), [true, false, true], '父層得知每次改變, 含原未宣告者')
+            assert.deepEqual(x.warns(), ['[w-leaflet-vue] invalid return value of the function given to modifyItemsVisible: must be a boolean, the item is not changed'])
             await x.pick('p')
             await x.page.locator('.clsPanel input[type=checkbox]').nth(1).click()
             let want = { rows: [false, false, true], opt: [false, null, true], drawn: [false, true], inner: false }
@@ -1271,6 +1276,10 @@ describe('e2e-opts', function() {
                 await x.same(order, urls, `再顯示 ${k}`)
             }
             assert.equal(await x.run(top), 'rgb(9,9,9)')
+            //影像恆在圖形之下: 兩者同在overlayPane, 畫布之z-index由leaflet.css給予而大於影像, 不因影像較晚加入而改變
+            let zs = await x.run(() => ['canvas', 'img'].map((s) => [...document.querySelectorAll(`.leaflet-overlay-pane ${s}`)].map((e) => Number(getComputedStyle(e).zIndex) || 0)))
+            assert.deepEqual([zs[0].length, zs[1].length], [1, 2])
+            assert.ok(zs[0][0] > Math.max(...zs[1]), `畫布${zs[0]} 影像${zs[1]}`)
         })
 
         it('OZ5 同一組之點依清單之次序, 後者在上: 執行期才變為有效、由圖標改為圓點者亦然', async function() {
@@ -1886,6 +1895,171 @@ describe('e2e-opts', function() {
             let z0 = await z(undefined)
             for (let v of [500, '500', -20]) assert.equal(await z(v), z0 + Number(v), `zIndexOffset=${show(v)}`)
             for (let v of bads.filter((v) => v !== -9)) assert.equal(await z(v), z0, `zIndexOffset=${show(v)}`)
+        })
+
+    })
+
+    describe('點之提示與彈窗、大量之點', function() {
+        //更新、次序、生命週期與隨機對照另見unit-points.test.mjs; 此處驗真滑鼠與鍵盤、位置、淡出與大量之點
+
+        let circle = (points, o = {}) => ({ title: '點', visible: true, points, ...o })
+        let SRC60 = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2230%22 height=%2260%22%3E%3Crect width=%2230%22 height=%2260%22 fill=%22green%22/%3E%3C/svg%3E'
+        let inner = '<template v-slot:point-tooltip="{ point }"><div style="padding:4px 8px;">提示{{ point.title }}</div></template><template v-slot:point-popup="{ point, pointSet }"><div style="padding:10px 20px;">彈窗{{ point.title }}{{ point.msg }}@{{ pointSet.title }}<input v-if="point.title===\'a\'" style="width:60px"></div></template>'
+        let A = [23.8, 120.2]
+        let B = [23.2, 121.8]
+        //四種點: 設定、點選處相對於座標之位移、錨點(README之popupAnchor、tooltipAnchor)、彈窗是否指向滑鼠處(Leaflet對半徑逾10之圓點)
+        let kinds = {
+            小圓: { o: { size: 9 }, d: [0, 0], pop: [0, -6], tip: [0, -6] },
+            大圓: { o: { size: 30 }, d: [12, 9], pop: [0, -20], tip: [0, -20], mouse: true },
+            預設圖標: { o: { type: 'icon' }, d: [0, -15], pop: [0, -16], tip: [0, -16] },
+            自訂圖標: { o: { type: 'icon', iconSrc: SRC60, iconSize: [30, 60], iconAnchor: [15, 60], popupAnchor: [5, -50], tooltipAnchor: [8, -20] }, d: [0, -30], pop: [5, -50], tip: [5, -50] },
+        }
+
+        //畫面上未在淡出中之提示與彈窗: 文字與位置
+        let shown = () => {
+            let r1 = (v) => Math.round(v * 10) / 10
+            let get = (s) => [...document.querySelectorAll(s)].filter((e) => e.style.opacity !== '0').map((e) => {
+                let r = e.getBoundingClientRect()
+                return { text: e.textContent.replace('×', ''), x: r1(r.left + r.width / 2), top: r1(r.top), bottom: r1(r.bottom) }
+            })
+            return { tips: get('.leaflet-tooltip'), pops: get('.leaflet-popup') }
+        }
+        let texts = (r) => [r.tips.map((v) => v.text), r.pops.map((v) => v.text)]
+        let near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1.5, `${msg}: ${a} 應為 ${b}`)
+
+        it('OT1 真滑鼠: 移入開提示、移出關閉, 點擊開彈窗、點另一點即換、點空白與關閉鈕及Esc關閉; 彈窗之指向為座標加錨點', async function() {
+            for (let [name, { o, d, pop, mouse }] of Object.entries(kinds)) {
+                let x = await open(genOpt(base, { pointSets: [circle([{ title: 'a', latLng: A }, { title: 'b', latLng: B }], { title: 's', ...o })] }), { page: { inner } })
+                await x.want(() => window.shapes(), (v) => v.circle + v.marker === 2)
+                let icon = o.type === 'icon'
+                await x.moveTo(A, ...d)
+                let r = await x.want(shown, (v) => v.tips.length === 1)
+                assert.deepEqual(texts(r), [['提示a'], []], name)
+                await x.move(860, 560)
+                await x.want(shown, (v) => v.tips.length === 0)
+                for (let [t, c] of [['a', A], ['b', B]]) {
+                    await x.clickAt(c, ...d)
+                    r = await x.want(shown, (v) => v.pops.length === 1 && v.pops[0].text.startsWith(`彈窗${t}`))
+                    assert.deepEqual(texts(r), [[`提示${t}`], [`彈窗${t}@s`]], `${name} ${t}`)
+                    let [px, py] = await x.at(c)
+                    //圖標之錨點由彈窗之位移與圖標各計一次; .leaflet-popup之下緣距指向處20px
+                    let n = icon ? 2 : 1
+                    near(r.pops[0].x, px + (mouse ? d[0] : 0) + pop[0] * n, `${name} ${t} 彈窗之水平`)
+                    near(r.pops[0].bottom, py + (mouse ? d[1] : 0) + pop[1] * n - 20, `${name} ${t} 彈窗之下緣`)
+                }
+                await x.page.mouse.click(700, 60)
+                await x.want(shown, (v) => v.pops.length === 0 && v.tips.length === 0)
+                await x.want(() => document.querySelectorAll('.leaflet-popup').length, (v) => v === 0) //淡出結束
+                await x.clickAt(A, ...d)
+                await x.want(shown, (v) => v.pops.length === 1)
+                await x.page.locator('.leaflet-popup-close-button').click()
+                await x.want(shown, (v) => v.pops.length === 0)
+                if (!icon) { //點擊圖標者焦點在圖標, Leaflet之Esc只於焦點在地圖時有作用
+                    await x.clickAt(A, ...d)
+                    await x.want(shown, (v) => v.pops.length === 1)
+                    await x.page.keyboard.press('Escape')
+                    await x.want(shown, (v) => v.pops.length === 0)
+                }
+                assert.deepEqual(texts(await x.run(shown))[1], [])
+                await x.ctx.close()
+            }
+        })
+
+        it('OT2 於彈窗內輸入文字時改該點與其他點之資料: 內容更新而輸入框仍保有焦點與所輸入之文字, 彈窗依新寬度置中, 地圖不移動', async function() {
+            let x = await open(genOpt(base, { pointSets: [circle([{ title: 'a', msg: '', latLng: A }, { title: 'b', latLng: B }], { title: 's', size: 9 })] }), { page: { inner } })
+            await x.want(() => window.shapes(), (v) => v.circle === 2)
+            await x.clickAt(A)
+            await x.want(shown, (v) => v.pops.length === 1)
+            await x.page.locator('.leaflet-popup input').click()
+            await x.page.keyboard.type('12')
+            let c0 = await x.run(() => window.map().getCenter())
+            await x.run(() => {
+                window.vm.opt.pointSets[0].points[0].msg = '改後之較長說明文字'
+                window.vm.opt.pointSets[0].points[1].latLng = [23, 121.5]
+            })
+            let r = await x.want(shown, (v) => v.pops.length === 1 && v.pops[0].text.includes('較長'))
+            near(r.pops[0].x, (await x.at(A))[0], '水平')
+            await x.page.keyboard.type('3')
+            assert.deepEqual(await x.run(() => [document.activeElement.value, window.map().getCenter()]), ['123', c0])
+        })
+
+        it('OT3 鍵盤: 圖標取得焦點開提示、Enter開彈窗、失焦關提示; 關閉後淡出期間仍顯示內容, 其後自畫面移除', async function() {
+            let x = await open(genOpt(base, { pointSets: [circle([{ title: 'a', latLng: A }], { title: 's', type: 'icon' })] }), { page: { inner } })
+            await x.want(() => window.shapes(), (v) => v.marker === 1)
+            await x.page.locator('.leaflet-container').focus()
+            await x.page.keyboard.press('Tab')
+            await x.want(shown, (v) => v.tips.length === 1)
+            assert.ok(await x.run(() => document.activeElement.matches('.leaflet-marker-icon') && document.getElementById(document.activeElement.getAttribute('aria-describedby')).textContent === '提示a'))
+            await x.page.keyboard.press('Enter')
+            await x.want(shown, (v) => v.pops.length === 1)
+            let fade = await x.run(() => {
+                window.P().closePopup()
+                let e = document.querySelector('.leaflet-popup')
+                return [e.style.opacity, e.querySelector('.leaflet-popup-content').textContent]
+            })
+            assert.deepEqual(fade, ['0', '彈窗a@s'])
+            await x.want(() => document.querySelectorAll('.leaflet-popup').length, (v) => v === 0)
+            await x.run(() => document.activeElement.blur())
+            await x.want(shown, (v) => v.tips.length === 0)
+        })
+
+        it('OT4 單一集合10萬圓點: 畫得出、可平移縮放, 點選得到該點; 切換折線時不逐點置頂', async function() {
+            this.timeout(90000)
+            let n = 100000
+            let x = await open(genOpt(base, { zoom: 8, polylineSets: [{ title: 'l', latLngs: [[23, 120], [24, 122]] }], pointSets: [] }), { page: { w: 500, h: 400, inner } })
+            let t0 = Date.now()
+            await x.run((n) => {
+                window.vm.opt.pointSets = [{ title: 's', size: 2, lineColor: 'rgb(255,0,0)', fillColor: 'rgb(255,0,0)', points: Array.from({ length: n }, (v, i) => ({ title: `t${i}`, latLng: [22 + (i % 400) / 133, 120 + Math.floor(i / 400) / 100] })) }]
+            }, n)
+            await x.want(() => window.shapes().circle, (v) => v === n, 30000)
+            assert.ok(Date.now() - t0 < 30000)
+            //red, 畫布上中央一帶紅色像素之比例
+            let red = () => {
+                let cv = document.querySelector('.leaflet-overlay-pane canvas')
+                let ctx = Object.assign(document.createElement('canvas'), { width: 100, height: 100 }).getContext('2d', { willReadFrequently: true })
+                ctx.drawImage(cv, 50 - cv.width / 2, 50 - cv.height / 2)
+                let d = ctx.getImageData(0, 0, 100, 100).data
+                let k = 0
+                for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60 && d[i + 3] > 100) k++
+                return k / 10000
+            }
+            await x.want(red, (v) => v > 0.1)
+            await x.run(() => {
+                window.__n = 0
+                let P = Object.getPrototypeOf(window.layer('pointSet-0-point-0'))
+                while (!Object.prototype.hasOwnProperty.call(P, 'bringToFront') || Object.getPrototypeOf(P).bringToFront) P = Object.getPrototypeOf(P)
+                let f = P.bringToFront
+                P.bringToFront = function() {
+                    window.__n++
+                    return f.call(this)
+                }
+            })
+            for (let v of [false, true]) {
+                await x.run((v) => {
+                    window.vm.$set(window.vm.opt.polylineSets[0], 'visible', v)
+                }, v)
+                await x.want(() => window.shapes().polyline, (k) => k === (v ? 1 : 0))
+            }
+            await x.want(() => window.__n, (v) => v > 0)
+            assert.equal(await x.run(() => window.__n), 1, '只有折線置頂')
+            await x.run(() => {
+                window.vm.opt.zoom = 9
+                window.vm.opt.center = [23.1, 120.9]
+            })
+            await x.want(() => window.view([23.1, 120.9]), (v) => v.still && v.zoom === 9 && v.off < 1.5)
+            await x.want(red, (v) => v > 0.05)
+            await x.drag(60, 40)
+            await x.want(() => window.view(), (v) => v.still)
+            await x.want(red, (v) => v > 0.05)
+            let id = 'pointSet-0-point-40146'
+            let c = await x.run((id) => {
+                let { lat, lng } = window.layer(id).getLatLng()
+                return [lat, lng]
+            }, id)
+            await x.run((c) => window.map().setView(c, 14, { animate: false }), c)
+            await x.clickAt(c)
+            await x.want(shown, (v) => v.pops.length === 1)
+            assert.deepEqual(texts(await x.run(shown)), [['提示t40146'], ['彈窗t40146@s']])
         })
 
     })

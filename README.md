@@ -138,11 +138,13 @@ let opt = {
 
 ### 圖層之疊放次序
 
-由下而上為底圖、影像、等值線、GeoJSON、多邊形、折線、圓點(`type: 'circle'`)、圖標型之點;同型者(圖標除外)依清單之次序,後者在上.執行期切換顯隱、改變資料後次序不變.圖形重疊處由最上者接收滑鼠移入與點擊.圖標彼此之先後見 `zIndexOffset`;GeoJSON 之 `Point` 與 `MultiPoint` 以圖標呈現,與圖標型之點同在最上.
+由下而上為底圖、影像、等值線、GeoJSON、多邊形、折線、圓點(`type: 'circle'`)、圖標型之點;同型者(圖標除外)依清單之次序,後者在上.執行期切換顯隱、改變資料後次序不變.圖形重疊處由最上者接收滑鼠移入與點擊.使用端自行以 Leaflet 之 `bringToFront`、`bringToBack` 改變圓點之次序者,其後有圖形加入地圖時回到清單之次序.圖標彼此之先後見 `zIndexOffset`;GeoJSON 之 `Point` 與 `MultiPoint` 以圖標呈現,與圖標型之點同在最上.
 
 ### 使用限制
 
-- 單一點集合約以 4 萬點為上限,逾此即無法繪製;請分為多個集合.
+- 大量之點宜用圓點(`type: 'circle'`):單一集合 10 萬圓點實測可畫出、平移、縮放與點選.圖標型之點各為一個圖片元素,由瀏覽器逐一建立與移動,點數多時明顯較慢.
+- 圖標型之點,彈窗之位移為所給 `popupAnchor` 之兩倍(Leaflet 之圖標與彈窗各加一次,預設值即依此調校),提示之位移為 `popupAnchor` 加 `tooltipAnchor`.圓點之彈窗與提示皆固定為 `[0, -size/1.5]`.
+- `modifyItemsVisible(fun)` 之 `fun` 對每一列回傳 `true` 或 `false`;回傳其他值者該列不變更,並警告一次.
 - 整個換掉 `opt`(而非改其內之鍵)後要呼叫元件之方法者(如 `panTo`、`modifyItemsVisible`),先等 `$nextTick`:元件於父層重繪後才收到新物件.
 - 集合內之函數(`getColor` 等)請給固定者;每次重繪皆給新函數者視為內容已變,會重建該型圖層.
 
@@ -176,6 +178,27 @@ export default {
 處理函數內可直接改變其他元素之位置與尺寸.短時間內連續改變時只送最後之高度;處理函數使該行高度又改變者,於下一次重繪後再送出改變後之高度,每次重繪最多送一次;元件銷毀後不再送出.
 
 ## Breaking changes
+
+### After 1.1.94
+
+Changes relative to 1.1.94. The names of the option keys, events, methods and slots are the same.
+
+1. **Sets with many points are faster**: each point set is now one component that draws its circles and icons with Leaflet directly. Before, every point had several Vue components, and showing or hiding any layer went through all of them. Measured with 10,000 circles: loading takes about 0.14 s (before: 1.5–1.6 s), toggling another layer 0.03 s (before: 0.5–0.65 s), and moving one point 0.02 s (before: 0.7 s). On a busy computer the same operations took 0.4–0.7 s, 0.1–0.25 s and less than 0.1 s (before: 3.8–5.0 s, more than 1.1 s and more than 1.1 s). With the point slots in use the difference is larger, because the content of every point used to be created in advance.
+2. **The limit of about 40,000 points in one set is gone**: a set of 100,000 circles has been tested.
+3. **Slots `point-tooltip` and `point-popup`**: the content is created when it opens and destroyed when it closes, so the `created` and `destroyed` hooks of components in the slots now run each time. The slot props are the same.
+4. **An open popup of a point**:
+   - It stays open when the `title` of its set changes. Before, it closed.
+   - It closes when the slot no longer renders anything. Before, an empty popup stayed on the map. Comments (such as a `v-if` that is false) and blank text do not count as content.
+   - Changing other points no longer moves it or pans the map.
+   - When its point is removed and the next point of the list takes its place, it shows the next point and is placed by the radius of that point. Before, it kept the offset of the removed point.
+   - A tooltip or popup without content, or whose slot throws an error, no longer opens, also when it is opened from code with the Leaflet layer.
+5. **Keyboard focus on icons**: icons still open the tooltip on focus after their set was hidden and shown again. Before, they stopped doing so.
+6. **Code that relied on the internals of this component**:
+   - `$refs['feature:<id>']` no longer holds points. Use `popupFeatureById` or `popupPoint` to open the popup of a point.
+   - Components in the point slots have a different `$parent` chain. `provide`/`inject`, `$root` and global methods work as before.
+   - The element around the slot content no longer has a `data-v-…` attribute.
+7. **`popupFeatureById`, `popupPoint`, `popupPolyline` and `popupPolygon`** return `null` when the call does not leave a popup open, for example because the set is hidden or the slot renders nothing. Before, they could return the coordinate of the last time it was open. They still return `undefined` when there is no such feature.
+8. **`modifyItemsVisible`**: when the given function returns something that is not `true` or `false`, that item keeps its visibility, with one console warning. Before, the value was converted, so returning nothing hid the item. Return `Boolean(value)` to get the previous behavior.
 
 ### After 1.1.93
 

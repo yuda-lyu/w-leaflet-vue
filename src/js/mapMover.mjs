@@ -1,4 +1,5 @@
 import isfun from 'wsemi/src/isfun.mjs'
+import guard from './guardFire.mjs'
 
 
 //地圖視野之移動(內部用, 不用JSDoc以免被併入對外文件), 元件對地圖之平移與縮放皆只由此處發出
@@ -59,16 +60,20 @@ function createMapMover(map) {
             return
         }
 
-        //setView
+        //setView, 其間同步引發事件: 使用端之處理函數拋錯者, 仍須完成移動並記下狀態
         calling = true
-        map.setView(center, zoom)
-        calling = false
+        guard(map, [
+            () => map.setView(center, zoom),
+            () => {
+                calling = false
 
-        //層級尚未改變者, 為等待下一次重繪開始動畫
-        starting = map.getZoom() !== zoom
-        if (!starting && !isPanning()) {
-            target = null
-        }
+                //層級尚未改變者, 為等待下一次重繪開始動畫
+                starting = map.getZoom() !== zoom
+                if (!starting && !isPanning()) {
+                    target = null
+                }
+            },
+        ])
 
     }
 
@@ -121,25 +126,39 @@ function createMapMover(map) {
             map.off('zoomstart', onZoomstart)
             map.off('moveend', onMoveend)
 
-            //使用者之操作: 結束拖曳與雙指縮放, 取消其已排定之工作; 拖曳慣性於下一次重繪才平移而無從取消, 故使平移不動作
-            let { touchZoom, scrollWheelZoom } = map
-            map._clearHandlers()
-            map.panBy = () => map
-            touchZoom._zooming = false
-            cancelAnimationFrame(touchZoom._animRequest)
-            clearTimeout(scrollWheelZoom._timer)
+            //結束拖曳與動畫會同步引發moveend等, 使用端之處理函數拋錯者, 其餘仍須停止
+            guard(map, [
 
-            //地圖之動畫: 平移、飛行、縮放, 與尺寸改變後之通知
-            map._stop()
-            map._animatingZoom = false
-            clearTimeout(map._sizeTimer)
+                //使用者之操作: 結束拖曳與雙指縮放, 取消其已排定之工作; 拖曳慣性於下一次重繪才平移而無從取消, 故使平移不動作
+                () => {
+                    let { touchZoom, scrollWheelZoom } = map
+                    map._clearHandlers()
+                    map.panBy = () => map
+                    touchZoom._zooming = false
+                    cancelAnimationFrame(touchZoom._animRequest)
+                    clearTimeout(scrollWheelZoom._timer)
+                },
 
-            //畫布已排定之重繪: 使其到時不動作
-            map.eachLayer((layer) => {
-                if (isfun(layer._clear) && isfun(layer._draw)) {
-                    layer._clear = layer._draw = () => {}
-                }
-            })
+                //地圖之動畫: 平移、飛行、縮放, 與尺寸改變後之通知
+                () => {
+                    map._stop()
+                    if (map._panAnim) {
+                        map._panAnim.off() //由平移最後一格之處理函數移除元件者, 其後仍會送出結束
+                    }
+                    map._animatingZoom = false
+                    clearTimeout(map._sizeTimer)
+                },
+
+                //畫布已排定之重繪: 使其到時不動作
+                () => {
+                    map.eachLayer((layer) => {
+                        if (isfun(layer._clear) && isfun(layer._draw)) {
+                            layer._clear = layer._draw = () => {}
+                        }
+                    })
+                },
+
+            ])
 
         },
 

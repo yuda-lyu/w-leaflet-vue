@@ -1,6 +1,6 @@
 # 規則帳本:視野、設定值、資料集合、面板
 
-由 `rulebook.md` 分出.測試檔簡稱:〔單元〕`test/unit-opts.test.mjs`、〔移動〕`test/unit-mapMover.test.mjs`、〔瀏覽器〕`test/e2e-opts.test.mjs`.底圖清單見 `rulebook_basemap.md`,層級範圍見 `rulebook.md`.
+由 `rulebook.md` 分出.測試檔簡稱:〔單元〕`test/unit-opts.test.mjs`、〔移動〕`test/unit-mapMover.test.mjs`、〔點〕`test/unit-points.test.mjs`(PL1～PL27)與 `test/unit-points-events.test.mjs`(PL28～PL42)、〔瀏覽器〕`test/e2e-opts.test.mjs`.底圖清單見 `rulebook_basemap.md`,層級範圍見 `rulebook.md`.
 
 ## 共同判準
 
@@ -107,11 +107,11 @@
 | `legendTextExtra` | 不是字串或有限數者為空字串 | 空字串,警告一次 |
 | `getColor` | 不是非空字串者取由 `gradient` 所得之顏色 | 同左,警告一次 |
 | `funLatLng`(`panTo`) | 拋錯(V2) | 拋出至呼叫端,地圖不移動 |
-| `modifyItemsVisible` 之函數 | 轉為布林 | 拋出至呼叫端 |
+| `modifyItemsVisible` 之函數 | 不是布林者該項不變更,六型相同;每個元件只警告一次,不含回傳值 | 拋出至呼叫端 |
 | 五型 `*SetsClick` | 不使用回傳值 | 由 Vue 記錄於主控台,不影響地圖 |
 
-- 判準:於繪製途中由元件呼叫者不得拋出,否則整個元件停止繪製;由使用端呼叫之方法內者照常拋出.
-- 測試:〔瀏覽器〕ON12、OV2、OS3、OS6.
+- 判準:於繪製途中由元件呼叫者不得拋出,否則整個元件停止繪製;由使用端呼叫之方法內者照常拋出.使用端以 Leaflet 之 `on` 自行掛上之事件處理函數見 D4.
+- 測試:〔點〕PL38;〔瀏覽器〕ON12、OV2、OS3、OS6.
 
 ## 資料集合
 
@@ -134,12 +134,55 @@
 
 ### D2 圖形之疊放次序與滑鼠事件
 
-- 折線、多邊形、geojson(`Point`、`MultiPoint` 除外,二者為圖標)、等值線、圓點皆畫於 `overlayPane` 之同一個畫布.`l-circle-marker` 須明給 `pane="overlayPane"`:其預設之 `markerPane` 會另建一個鋪滿地圖之畫布,其下之圖形收不到滑鼠事件,且蓋住地圖上緣 100 px 內之圖標.
+- 折線、多邊形、geojson(`Point`、`MultiPoint` 除外,二者為圖標)、等值線、圓點皆畫於 `overlayPane` 之同一個畫布.圓點由 D3 直接以 Leaflet 之 `CircleMarker` 建立,其預設即此層;不得改用 vue2-leaflet 之 `l-circle-marker`:其預設之 `markerPane` 會另建一個鋪滿地圖之畫布,其下之圖形收不到滑鼠事件,且蓋住地圖上緣 100 px 內之圖標.
 - 由下而上恆為等值線、geojson、多邊形、折線、圓點,同型依清單之次序;圖標在 `markerPane` 而在全部圖形之上.畫布以加入之先後為疊放次序,故任一圖形加入地圖(`layeradd`)後,於同一輪更新完成時由 `watchOrder` 以 `src/js/raisePaths.mjs` 依次序重排一次;畫布於其後之重繪才畫出.影像各為圖元素,恆在畫布之下(`leaflet.css` 之 `z-index`),彼此同樣以加入之先後為次序,另行重排:只顯示影像者不得重排圖形(會重畫整個畫布,並撤銷使用端自行置頂之圖形).
-- 同一組之點須由插槽取其次序(`$slots.default`):圖層群組依建立之先後列舉,執行期才變為有效或改為圓點者會列於最後.
+- 同一組之圓點由 D3 之 `bringToFront` 依清單之次序移到最上,不由圖層群組列舉:群組依建立之先後,執行期才變為有效或改為圓點者會列於最後.
 - 圖形之改變使畫布排定重繪後,同一輪內又平移、再移除地圖者,Leaflet 不取消該重繪而於其時拋錯:由 `mapMover.mjs` 之 `stop` 使其不動作.
 - 各型之圖層群組以 `group:<型>:<序號>` 為 `ref`.新增一種圖形之型別者,模板之位置與 `watchOrder` 之型別清單須一致.
-- 測試:〔瀏覽器〕OZ1～OZ6、OS6.
+- 測試:〔點〕PL7～PL10;〔瀏覽器〕OZ1～OZ6、OS6.
+
+### D3 點之繪製
+
+- 一個點集合為一個元件(`src/components/LwPoints.vue`),各點由 `src/js/pointLayers.mjs` 直接以 Leaflet 建立(圓點為 `CircleMarker`,圖標為 `Marker`),不逐點建立 Vue 元件或節點.模板、計算屬性不得走訪 `points`.
+- 正規化後之 `points` 不逐點轉為響應式(`changePointSets` 以不可重設之屬性存放,Vue 遇此即略過);Leaflet 物件存於元件之 `layers`,不放 `data`.提示與彈窗開啟之點才轉為響應式,使處理函數內改變該點時內容隨之更新.
+- 集合之資料改變時依索引逐點比對,只更新有變者(`setLatLng`、`setStyle`、`setRadius`、`setIcon`、`setZIndexOffset`);型式改變或由無效變有效者才新建.集合之顯隱只加入或移除該集合之圖層群組.
+- 比對之對象為圖層自己記下之型式與外觀(`isIcon`、`look`、`offset`、`pid`,建立與更新時另存複本),不讀前一份資料:各點交給使用端後可能被改過.盤點指令:`Grep "olds|old\." src/js/pointLayers.mjs`(判準:`olds` 只為圖層清單,`old` 只為 `layer.look`).
+- 顯隱與各點同一輪改變者一併處理(`updateLayers`):由顯示變隱藏者先隱藏再更新,由隱藏變顯示者先更新再顯示,皆不因彈窗隨點移動而平移地圖.
+- 沒變之點沿用上次之複本(`copyPointSets`)與正規化結果(`pointSetsNorm`),故只改一點時不重新複製與檢查全部之點.使用端可能改過者不沿用:點擊函數呼叫後全部重算,曾開啟提示或彈窗之點自身重算,使其回到 `opt` 所給之值.
+- 提示與彈窗:
+  - 未給 `point-tooltip`、`point-popup` 者不建立.內容於開啟時才產生,以 `LwPoints` 為父層,故可取得 `provide` 與全域方法;關閉、隱藏、移除該點、銷毀後即銷毀其元件.
+  - 沒有內容者不論由何處開啟(滑鼠、鍵盤、公開方法、使用端以圖層或地圖之方法)皆不開啟,亦不關閉他點之彈窗;開啟期間變為沒有內容者關閉.判準於 `LwPoints.vue` 之 `hasNode`,提示與彈窗相同:頂層節點全為註解(非同步元件之佔位除外)或空白文字者為沒有內容;空元素算有內容.插槽拋錯而未曾產生內容者亦為沒有內容;開啟期間拋錯者保留前次之內容.
+  - 拖曳地圖途中移入者於拖曳結束後才開啟提示(同 Leaflet),由 `waits` 自行記錄:其間插槽撤掉或沒有內容者取消.
+  - 開啟、切換、定位用 Leaflet 既有之方法.本套件把 `popupAnchor` 設為提示與彈窗之 `offset`,而 Leaflet 對圖標另加圖標自己之錨點,故圖標型之彈窗位移為 `popupAnchor` 之兩倍(預設值即依此調校),提示為一倍 `popupAnchor` 加 `tooltipAnchor`;圓點皆為一倍,固定為半徑之 1/1.5.遞補被移除之點者取遞補之點自己之位移.點擊時先通知 `pointSetsClick` 再開啟.
+  - 內容更新後只重算位置(`_updatePosition`):`update` 會重新放入內容而使輸入框失去焦點,`setLatLng` 會移動地圖.
+- 圓點之疊放次序:圓點全部連續且依清單次序時(`sorted`),整段移到最上只改首尾之鏈結(`raiseRun`),工作量與點數無關;有圓點新加入地圖,或曾被單獨置頂、置底者,逐點處理一次.
+- 用到 Leaflet 1.9 之內部:畫布之 `_order`(`{ layer, prev, next }`)、`_drawFirst`、`_drawLast`、`_requestRedraw`、`_bounds`;圖層之 `_tooltip`、`_popup`、`_openPopup`、`_setAriaDescribedByOnLayer`、`_moveTooltip`、`_movePopup`、`_tooltipHandlersAdded`、`_popupHandlersAdded`;提示與彈窗之 `_updatePosition`、`_prepareOpen`;地圖之 `_layers`、`_mapPane`.升版 Leaflet 時先執行 `test/unit-points.test.mjs`(PL7～PL10 逐一核對鏈結之順向與逆向),再執行 `test/e2e-opts.test.mjs`.
+- `popupFeatureById` 先依序查各點集合之 `id` 對照表(查詢時才建立),沒有才查 `$refs`(折線、多邊形);`id` 重複者取第一個有效者,跨型別重複者以點為準(ON11).呼叫後彈窗為開啟者回傳其座標,沒有開啟(未顯示、沒有內容)者回傳 `null` 而不取上次之座標,沒有該點者為 `undefined`.
+- 盤點指令:`Grep "l-marker|l-circle-marker|v-for=.*points" src`(判準:零命中).
+- 測試:〔點〕PL1～PL28、PL32、PL34～PL37(PL23 為隨機改動與重新掛載之對照,PL24～PL26 為沿用,PL27 為圖標之比對,PL28 為顯隱與其他改動同輪之各種組合);〔瀏覽器〕OT1～OT4、ON8、ON11.
+
+### D4 途中同步呼叫使用端之函數
+
+Leaflet 於加入、移除、移動、開關提示與彈窗之途中同步發出事件,使用端之處理函數可能於其時查詢或開啟他點、改資料、移除元件、解除綁定或拋錯.規則:
+
+- 引發事件之前,各狀態(清單、對照表、是否顯示)須已為最後之結果:`update` 先以 `setPoints` 換好清單,再動地圖;新增先於移除,使移除時關閉彈窗之處理函數可開啟新增之點.處理函數依 `id` 開啟尚未輪到更新之點者,`openPopupById` 先更新該點,故回傳之座標為更新後者.
+- 會引發事件之步驟一律以 `src/js/guardFire.mjs` 之 `guard` 執行:處理函數拋錯者先記下而使其餘步驟做完,最後才拋出第一個,故錯誤照常回報而圖層與清單不停在半途.處理函數內再呼叫公開方法者不拋出.圖層、提示與彈窗之 `fire` 於其類別以 `safeFire` 包裝,地圖之 `fire` 只於執行期間替換.
+- 引發事件之後,先確認元件未移除(`cleared`)、提示與彈窗仍在,才繼續;最後以 `settle` 使內容與畫面一致.
+
+| 站點 | 引發之事件或呼叫 | 處置 |
+|---|---|---|
+| `pointLayers.mjs` 之 `update` | 各圖層之加入、移除、移動,彈窗隨之關閉或平移地圖 | `guard`、`cleared`、`settle` |
+| 同上 `clear` | 移除、關閉 | 同上 |
+| 同上 `show`、`showWaits`、`hideTooltip` | 提示與彈窗之開關 | `guard`、`settle` |
+| 同上 `getContent` 之 `onChange` | 內容變空而關閉 | `guard` |
+| 同上 `handlers.click` | `pointSetsClick` | 由 Vue 之 `$emit` 接住;其後以 `isShown` 判定是否仍開啟 |
+| `LwPoints.vue` 之 `createContent` | 插槽與其內元件之生命週期 | 由 Vue 接住;未曾產生內容者不開啟(D3) |
+| `mapMover.mjs` 之 `apply`、`stop` | 移動、縮放、拖曳結束 | `guard`;移動途中地圖被移除者不拋錯,`WLeafletVue.vue` 之 `beforeDestroy` 另解除 vue2-leaflet 於 `moveend` 延後執行之工作 |
+| `raisePaths.mjs` | 無(`bringToFront` 不發出事件) | 不需處置 |
+
+- 盤點指令:`Grep "removeLayer|addLayer|setLatLng|\.remove\(|\.close|openPopup|openTooltip|setView|_stop\(|_clearHandlers" src/js`(判準:各站點皆於 `guard` 之步驟內,或由其內之步驟呼叫).
+- 不在此列:使用者關閉彈窗(點空白處、點另一圖形、按 Esc、按關閉鈕)之步驟由 Leaflet 自己執行,處理函數拋錯或移除元件之結果同 Leaflet.
+- 測試:〔點〕PL29～PL31、PL33、PL39～PL42;〔移動〕MM16.
 
 ### S1 `visible` 之預設
 
@@ -152,11 +195,12 @@
 - 各型於第一次改變後 300 毫秒執行(`vo.runs`,lodash `throttle`),已排定者不因再次改變而重新計時,執行時讀當下之 `opt`:父層持續重繪而每次皆給新物件者,每次重新計時即永不更新.
 - `opt` 之監看不含六型之鍵,集合只由各自之監看走訪一次.
 - 使用端再次指定 `visible: true` 者即顯示,不論使用者是否曾於面板隱藏.
-- 測試:〔瀏覽器〕OS2、OS9.
+- 點集合於此之後另依 D3 逐點比對;「重建」於點集合指重新正規化,圖層物件沿用.
+- 測試:〔點〕PL3;〔瀏覽器〕OS2、OS9.
 
 ### S3 顯隱之寫回
 
-- 面板點選(`toggleItem`)與 `modifyItemsVisible` 共用 `setItemVisible`:先轉為布林,同步面板列、`opt` 該筆(以 `$set`,使未宣告 `visible` 者之父層亦得知)、內部集合.
+- 面板點選(`toggleItem`)與 `modifyItemsVisible` 共用 `setItemVisible`:只收布林(N4),同步面板列、`opt` 該筆(以 `$set`,使未宣告 `visible` 者之父層亦得知)、內部集合.
 - 可寫回與否由 `isWritable` 判定:與讀取器同一判定之一般物件且 `visible` 可改寫.不可寫回者(不是物件、類別實例、凍結者)之顯隱存於內部(`vo.visibles`),只於同一份清單之同一元素沿用,清單或元素已換者取新資料之預設.
 - 各組之顯隱只由 `getVisibles` 取得.盤點指令:`Grep "\.visible = |'visible'" src/components/WLeafletVue.vue`(判準:指派只在 `syncSetsVisible`、`setItemVisible`).
 - 測試:〔單元〕US3;〔瀏覽器〕OS3、OS11、OS12.
@@ -203,17 +247,17 @@
 
 ### P4 座標面板之更新不得重繪整個元件
 
-- 滑鼠座標存於 `showLoc`,由 `setLoc` 就地改值,只由子元件 `src/components/TextLoc.vue` 讀取.模板或計算屬性直接讀 `showLoc.lng`、`showLoc.lat`,或以新物件取代 `showLoc`,皆使每次滑鼠移動重繪整個元件連同全部之點:1 萬點時移動 20 次占用主執行緒約 23 秒.
+- 滑鼠座標存於 `showLoc`,由 `setLoc` 就地改值,只由子元件 `src/components/TextLoc.vue` 讀取.模板或計算屬性直接讀 `showLoc.lng`、`showLoc.lat`,或以新物件取代 `showLoc`,皆使每次滑鼠移動重繪整個元件.點由各點之 Vue 元件繪製時(D3 之前),1 萬點移動 20 次占用主執行緒約 23 秒.
 - 推廣:隨滑鼠移動、拖曳、動畫而連續改變之值,皆須由只含該值之子元件讀取.
 - 測試:〔瀏覽器〕OL1(元件重繪次數為 0,並以改面板標題為對照).
 
 ### 其他
 
-- 圖徵之 `ref` 為 `feature:` 加 `id`,`popupFeatureById` 直接以鍵取 `$refs`:`id` 可含小數點與中括號,亦不致與元件內部之 `ref`(如 `lmap`)同名而使元件取不到地圖.測試:〔瀏覽器〕ON8、ON11.
+- 折線、多邊形、geojson、等值線之 `ref` 為 `feature:` 加 `id`,`popupFeatureById` 直接以鍵取 `$refs`(點見 D3):`id` 可含小數點與中括號,亦不致與元件內部之 `ref`(如 `lmap`)同名而使元件取不到地圖.測試:〔瀏覽器〕ON8、ON11.
 - `preferCanvas: true` 不得更改:圖徵數量多時較快.
 
 ## 已知限制
 
-- 單一點集合之點數有上限:實測 40,000 點可畫,45,000 點時 Vue 於整理子節點時拋 `RangeError: Maximum call stack size exceeded`,元件停在前一畫面.每點於模板內為圖標與圓點兩個 `v-if` 節點,皆計入其上限.
-- 點之 tooltip 位移取 `popupAnchor`(`TooltipPoint.vue`),圖標型另加 `tooltipAnchor`;計算方式沿用.
+- 圖標型之點各為一個圖片元素,其建立與移動之時間由瀏覽器決定,點數多時以圓點為宜.
+- 點之 tooltip 位移取 `popupAnchor`,圖標型另加 `tooltipAnchor`;計算方式沿用.
 - `opt` 內之鍵為會拋錯之存取器者,於複製資料時即拋錯,不在逐鍵讀取之保護範圍.

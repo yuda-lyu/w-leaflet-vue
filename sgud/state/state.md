@@ -9,19 +9,22 @@
   - 向量底圖之引擎與 worker 皆由 `w-maplibregl-vue/src/js/maplibreWorker.mjs` 匯入,本套件不宣告 `maplibre-gl`.
 - 滑鼠於地圖上移動只重繪座標文字(晚於 1.1.93):規則帳本 `rulebook_data.md` P4.
 - 圖形之疊放次序固定,下層圖形於有圓點時亦收到滑鼠移入與點擊(晚於 1.1.93):規則帳本 `rulebook_data.md` D2.
+- 點集合(晚於 1.1.94):一個集合一個元件 `src/components/LwPoints.vue`,各點由 `src/js/pointLayers.mjs` 直接以 Leaflet 建立,只更新有變之點;提示與彈窗之內容於開啟時才產生,沒有內容者不開啟.規則帳本 `rulebook_data.md` D3.
+- 更新、開關提示與彈窗、移動地圖之途中,使用端之事件處理函數可查詢、改資料、移除元件、解除綁定或拋錯,圖層與清單不停在半途:各步驟以 `src/js/guardFire.mjs` 執行,站點表為規則帳本 `rulebook_data.md` D4.
 - 視野、設定值、資料集合、面板:規則帳本 `rulebook_data.md`(V1～V6、N1～N4、D1、S1～S6、P1～P3).各設定由 `src/js/` 之純函數讀取:`latLng.mjs`(座標)、`setOpts.mjs`(集合與點)、`iconOpts.mjs`(圖標)、`geojsonCheck.mjs`、`panelOpts.mjs`(面板);地圖之移動皆由 `mapMover.mjs` 發出.底圖各欄位由 `baseMapList.mjs` 讀取.
 - 六型資料集合改變後約 0.3 秒重建:父層持續重繪亦不再延後,內容與上次相同者不重建.元件銷毀時取消已排定之重建,並停止地圖之動畫與計時.
 - 測試(以 `npm test` 執行):
   - `test/unit-defBaseMaps.test.mjs`、`test/unit-baseMapSetting.test.mjs`、`test/unit-baseMapRetry.test.mjs`、`test/e2e-basemaps.test.mjs`:底圖,對應規則帳本 B1～B12.`test/unit-baseMapList.test.mjs` 對應 B13.`e2e-` 者以無頭瀏覽器執行,產物由測試自建於 `test/_tmp`(約 0.5～4 分鐘),不外連,全檔約 7～27 分鐘(依機器負載);驗瀏覽器快取之案(BM14)用本機 http 伺服器,其餘以 `route` 供應.
   - `test/unit-zoom.test.mjs`:層級正規化(`src/js/normalizeZoom.mjs`)與地圖層級範圍接線,對應 Z1～Z3.縮放行為(滾輪、按鈕、鍵盤、雙指、外部改 `opt.zoom`)由 `test/e2e-basemaps.test.mjs` 之 BM17、BM17b 驗,對應 Z1～Z4;到達 1 或 18 後再縮放者無自動回歸.
   - `test/unit-opts.test.mjs`、`test/unit-mapMover.test.mjs`、`test/e2e-opts.test.mjs`:視野、數值、資料集合、面板、底圖清單與 `attrib-height`,對應 `rulebook_data.md` 全部與 `rulebook_basemap.md` B13～B15.`e2e-opts` 之建置與供應方式同 `e2e-basemaps`,約 6 分鐘;環境變數 `E2E_UMD` 給既有之 umd 即不建置,供以改前之版本重跑.
+  - `test/unit-points.test.mjs`、`test/unit-points-events.test.mjs`:點集合,對應 `rulebook_data.md` D2～D4、N4、S2、S3;前者為更新、次序、提示與彈窗之生命週期、以 `id` 取得點、隨機對照(約 5 秒),後者為途中同步呼叫使用端之函數、同一輪之顯隱與其他改動、沒有內容之插槽、`modifyItemsVisible`(約 15 秒).皆於 node 內以最小 DOM 替身掛載整個主元件(`test/tools/` 之 `unitMap.mjs`、`miniDom.mjs`、`vueHooks.mjs`),直接載入 `src` 而不必建置,環境變數 `UNIT_CMP` 可給他版主元件之網址(`file://`)作新舊對照.真滑鼠、位置與 10 萬點由 `test/e2e-opts.test.mjs` 之 OT1～OT4 驗.
   - `test/all.test.mjs` 只有佔位案.
 - 層級(zoom):
   - 可用範圍 1～18,唯一出處為 `src/js/normalizeZoom.mjs` 之 `zoomRange`;同一份範圍同時給地圖(`l-map` 之 `min-zoom`、`max-zoom`)與 `changeOpt` 之正規化.使用者縮放(按鈕、滾輪)到達 1 或 18 即停止,縮放按鈕呈 disabled,不被拉回.
   - `opt.zoom`、`opt.center` 由地圖事件寫回(`updateZoom`、`updateCenter`),雙指縮放途中地圖為非整數層級時兩者皆不寫回,結束後才寫回(Z4);`opt.zoom` 非正整數取預設 7,超出範圍夾至邊界.
 - 已知缺口:
   - 外部以 `getMapObject()` 取得地圖後改成可停在非正整數層級者(如 `zoomSnap` 設小數、`setMinZoom(0)`),停在該類層級期間 `opt.zoom` 不隨之更新;`opt.center` 照常.
-  - 單一點集合逾 4 萬點即無法繪製(`rulebook_data.md` 已知限制),尚未處理.
   - 使用者於面板切換之底圖不寫回 `opt`.
+  - 1 萬圓點之集合於重新顯示時占用主執行緒約 0.07 秒(機器忙碌時 0.25～0.4 秒),其餘之切換約 0.03 秒(忙碌時 0.1～0.25 秒):成本為 Leaflet 逐點加入與整張畫布重畫.
 - 未完成而無人引用之元件 `src/components/SelectLayers.vue`(主圖層單選、疊加圖層勾選、透明度滑桿):2026-12-26 使用者裁示刪除.
-- 最近一次驗證:2026-12-27(1.1.94),`npm test` 301 passing、0 failing、0 pending(約 11 分鐘);依賴 w-maplibregl-vue 1.0.147、w-component-vue 2.5.121、wsemi 1.9.127、w-gis 1.1.83.
+- 最近一次驗證:2026-12-27(1.1.94 之後之工作樹,未改版號),`npm test` 354 passing、0 failing、0 pending(約 7 分鐘);依賴 w-maplibregl-vue 1.0.149、w-component-vue 2.5.122、wsemi 1.9.127、w-gis 1.1.84.
