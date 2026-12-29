@@ -6,7 +6,7 @@ import { descLatLng, needLatLng, toLatLng, toLatLngs } from '../src/js/latLng.mj
 import { isGeojson, isNoneGeojson } from '../src/js/geojsonCheck.mjs'
 import { mergeIcon, readIcon } from '../src/js/iconOpts.mjs'
 import readPanel from '../src/js/panelOpts.mjs'
-import { getSets, isWritable, normContourSet, normGeojsonSet, normImageSet, normPoint, normPointSet, normShapeSet, readSetBase, visibleDef } from '../src/js/setOpts.mjs'
+import { findSet, getSets, isWritable, normContourSet, normGeojsonSet, normImageSet, normPoint, normPointSet, normShapeSet, readSetBase, visibleDef } from '../src/js/setOpts.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import uiRes from '../src/uiRes.mjs'
 
@@ -15,6 +15,13 @@ let show = (v) => (typeof v === 'string' ? `'${v}'` : typeof v === 'object' && v
 //任何數值鍵皆無效者
 let BAD_NUM = [NaN, Infinity, -Infinity, 'Infinity', '0x10', '0b11', '12abc', '1,234', '', ' ', null, undefined, true, false, [], [5], {}]
 let BAD_STR = ['', null, undefined, 5, NaN, true, [], {}]
+//顏色與網址另以只有空白者為無效: 半形與全形空白、定位與換行、不換行空白、BOM; 零寬空白不算空白
+let BLANKS = [' ', '\u3000', '\t\r\n', '\u00a0', '\ufeff']
+let BAD_TEXT = [...BAD_STR, ...BLANKS]
+//網址去除頭尾空白, 中間者保留
+let urls = (f = (v) => v) => ['x.png', ' x.png', '\ufeffx.png\n', '\u3000x.png\t'].map((v) => [v, f('x.png')]).concat([['a b.png', f('a b.png')], ['\u200bx.png', f('\u200bx.png')]])
+//顏色原樣保留, 不檢查是否為有效之顏色
+let colors = (f = (v) => v) => ['red', ' red ', '不是顏色'].map((v) => [v, f(v)])
 let BAD_BOL = [null, undefined, 0, 1, 'true', 'false', '', [], {}]
 //以自有鍵、繼承鍵、讀取拋錯之存取器給予
 let own = (key, v) => ({ [key]: v })
@@ -111,11 +118,11 @@ describe('unit-opts', function() {
             }
         })
 
-        it('UP3 羅盤尺寸與圖標、座標面板之文字與 useItems; useItems 不與輸入共用', function() {
+        it('UP3 羅盤尺寸與圖標(網址去除頭尾空白)、座標面板之文字與 useItems; useItems 不與輸入共用', function() {
             checkKey(read('panelCompassRose', 'size'), 'size', 120, nonneg, [...BAD_NUM, -1])
-            for (let [key, def] of [['iconSrc', null], ['iconSrcLight', uiRes.iconCompassRoseLight], ['iconSrcDark', uiRes.iconCompassRoseDark]]) checkKey(read('panelCompassRose', key), key, def, [['x.png', 'x.png']], BAD_STR)
+            for (let [key, def] of [['iconSrc', null], ['iconSrcLight', uiRes.iconCompassRoseLight], ['iconSrcDark', uiRes.iconCompassRoseDark]]) checkKey(read('panelCompassRose', key), key, def, urls(), BAD_TEXT)
             for (let [key, def] of [['title', ''], ['lng', 'Longitude'], ['lat', 'Latitude'], ['zoom', 'Zoom']]) checkKey(read('panelLabels', key), key, def, [['甲', '甲'], ['', '']], BAD_STR.filter((v) => v !== ''))
-            checkKey(read('panelLabels', 'useItems'), 'useItems', ['lng', 'lat', 'zoom'], [[['zoom'], ['zoom']], [[], []]], ['zoom', null, undefined, {}, 5])
+            checkKey(read('panelLabels', 'useItems'), 'useItems', ['lng', 'lat', 'zoom'], [[['zoom'], ['zoom']], [[], []], [['zoom', 'lat', 'zoom'], ['zoom', 'lat', 'zoom']], [['title', 'lat', 'x', null, 5, {}, ['lng'], 'zoom'], ['lat', 'zoom']], [['title'], []]], ['zoom', null, undefined, {}, 5])
             let useItems = ['lat']
             assert.notEqual(read('panelLabels', 'useItems')({ useItems }), useItems)
             assert.notEqual(read('panelLabels', 'useItems')({}), read('panelLabels', 'useItems')({}))
@@ -162,20 +169,20 @@ describe('unit-opts', function() {
             for (let v of [undefined, null, 'abc']) assert.deepEqual(getSets(v, 'pointSets'), [])
         })
 
-        it('UN1 線與面之樣式: 線寬大於等於 0, 顏色為非空字串; 未給滑入鍵者同未滑入之值', function() {
+        it('UN1 線與面之樣式: 線寬大於等於 0, 顏色為空白以外之文字而原樣保留; 未給滑入鍵者同未滑入之值', function() {
             let fs = { polylineSets: false, polygonSets: true, geojsonSets: true }
             for (let [type, fill] of Object.entries(fs)) {
                 let f = norm[type]
                 let bads = [...BAD_NUM, -1]
                 checkKey((o) => [f(o).style.weight, f(o).styleHover.weight], 'lineWidth', [3, 3], nonneg.map(([v, n]) => [v, [n, n]]), bads)
                 checkKey((o) => [f(o).style.weight, f(o).styleHover.weight], 'lineWidthHover', [3, 3], nonneg.map(([v, n]) => [v, [3, n]]), bads)
-                checkKey((o) => [f(o).style.color, f(o).styleHover.color], 'lineColor', Array(2).fill('rgba(0,150,255,1)'), [['red', ['red', 'red']]], BAD_STR)
-                checkKey((o) => [f(o).style.color, f(o).styleHover.color], 'lineColorHover', Array(2).fill('rgba(0,150,255,1)'), [['red', ['rgba(0,150,255,1)', 'red']]], BAD_STR)
+                checkKey((o) => [f(o).style.color, f(o).styleHover.color], 'lineColor', Array(2).fill('rgba(0,150,255,1)'), colors((v) => [v, v]), BAD_TEXT)
+                checkKey((o) => [f(o).style.color, f(o).styleHover.color], 'lineColorHover', Array(2).fill('rgba(0,150,255,1)'), colors((v) => ['rgba(0,150,255,1)', v]), BAD_TEXT)
                 assert.deepEqual(f({ lineWidth: 5, lineColor: 'red', lineWidthHover: -1, lineColorHover: 5 }).styleHover.weight, 5)
                 if (fill) {
                     let d = 'rgba(0,150,255,0.25)'
-                    checkKey((o) => [f(o).style.fillColor, f(o).styleHover.fillColor], 'fillColor', [d, d], [['red', ['red', 'red']]], BAD_STR)
-                    checkKey((o) => [f(o).style.fillColor, f(o).styleHover.fillColor], 'fillColorHover', [d, d], [['red', [d, 'red']]], BAD_STR)
+                    checkKey((o) => [f(o).style.fillColor, f(o).styleHover.fillColor], 'fillColor', [d, d], colors((v) => [v, v]), BAD_TEXT)
+                    checkKey((o) => [f(o).style.fillColor, f(o).styleHover.fillColor], 'fillColorHover', [d, d], colors((v) => [d, v]), BAD_TEXT)
                     assert.deepEqual([f({}).style.fillOpacity, f({}).styleHover.fillOpacity], [1, 1])
                 }
                 else assert.deepEqual(Object.keys(f({}).style), ['color', 'weight'])
@@ -186,7 +193,7 @@ describe('unit-opts', function() {
             let f = (key) => (o) => normContourSet(o)[key]
             for (let [key, def] of [['lineWidth', 1], ['lineWidthHover', 3]]) checkKey(f(key), key, def, nonneg, [...BAD_NUM, -1])
             for (let [key, def] of [['fillOpacity', 0.2], ['fillOpacityHover', 0.5]]) checkKey(f(key), key, def, [[0.7, 0.7], ['0.7', 0.7], [0, 0], [1, 1]], [...BAD_NUM, -0.1, 1.01, 5])
-            for (let key of ['lineColor', 'lineColorHover']) checkKey(f(key), key, '', [['red', 'red']], BAD_STR)
+            for (let key of ['lineColor', 'lineColorHover']) checkKey(f(key), key, '', colors(), BAD_TEXT)
             checkKey(f('changeStyleWhenHover'), 'changeStyleWhenHover', true, [[false, false], [true, true]], BAD_BOL)
             checkKey(f('legendNumDig'), 'legendNumDig', null, [[2, 2], ['2', 2], [0, 0], [100, 100]], [...BAD_NUM, -1, 2.5, 101, '2.5'])
             let fun = () => 1
@@ -234,8 +241,8 @@ describe('unit-opts', function() {
             checkKey(f('size'), 'size', 10, nonneg, [...BAD_NUM, -1])
             checkKey(f('lineWidth'), 'lineWidth', 1, nonneg, [...BAD_NUM, -1])
             checkKey(f('type'), 'type', 'circle', [['icon', 'icon'], ['circle', 'circle']], [...BAD_STR, 'abc', 'Icon'])
-            checkKey(f('lineColor'), 'lineColor', 'rgba(255,255,255,1)', [['red', 'red']], BAD_STR)
-            checkKey(f('fillColor'), 'fillColor', 'rgba(0,150,255,0.65)', [['red', 'red']], BAD_STR)
+            checkKey(f('lineColor'), 'lineColor', 'rgba(255,255,255,1)', colors(), BAD_TEXT)
+            checkKey(f('fillColor'), 'fillColor', 'rgba(0,150,255,0.65)', colors(), BAD_TEXT)
             checkKey((o) => normPointSet(o).points, 'points', [], [[[5], [5]]], ['abc', 5, {}, null])
         })
 
@@ -251,8 +258,8 @@ describe('unit-opts', function() {
             }
             check('radius', 'size', 11, positive, [...BAD_NUM, 0, '0', -1])
             check('weight', 'lineWidth', 4, positive, [...BAD_NUM, 0, '0', -1])
-            check('color', 'lineColor', 'c1', [['red', 'red']], BAD_STR)
-            check('fillColor', 'fillColor', 'c2', [['red', 'red']], BAD_STR)
+            check('color', 'lineColor', 'c1', colors(), BAD_TEXT)
+            check('fillColor', 'fillColor', 'c2', colors(), BAD_TEXT)
             assert.equal(f('fillOpacity')({}), 1)
             for (let v of [...BAD_STR, 'abc']) {
                 assert.equal(normPoint('p', { type: v }, def).point.type, 'circle')
@@ -300,7 +307,7 @@ describe('unit-opts', function() {
                 let bads = [...BAD_NUM.map((v) => [v, 5]), ...BAD_NUM.map((v) => [5, v]), [5], [], 'ab', 5, null, { 0: 1, 1: 2, length: 2 }, ...(exact ? [[1, 2, 3]] : []), ...(pos ? [[0, 5], [5, 0], [-1, 5], [5, -1]] : [])]
                 checkKey(f, key, null, goods.map(([v, want]) => [v, { [key]: want }]), bads)
             }
-            checkKey(f, 'iconSrc', null, [['a.png', { iconSrc: 'a.png' }]], BAD_STR)
+            checkKey(f, 'iconSrc', null, urls((v) => ({ iconSrc: v })), BAD_TEXT)
             let def = { iconUrl: uiRes.iconPoint, iconSize: [24, 40], iconAnchor: [12, 40], popupAnchor: [0, -16], tooltipAnchor: [0, -40 / 3.5] }
             let set = { iconSrc: 'a.png', iconSize: [30, 60], iconAnchor: [1, 2] }
             let own = { iconUrl: 'a.png', iconSize: [30, 60], iconAnchor: [1, 2], popupAnchor: [0, -40], tooltipAnchor: [0, -40] }
@@ -312,7 +319,7 @@ describe('unit-opts', function() {
             assert.deepEqual(mergeIcon({ ...set, popupAnchor: [3, 4] }, { iconSize: [9, 15], popupAnchor: [7, 8] }), { ...own, iconSize: [9, 15], popupAnchor: [7, 8], tooltipAnchor: [0, -10] })
         })
 
-        it('UD1 影像: 網址為非空字串且四至皆有效才有 bounds, 可為數字字串; 其餘標示略過', function() {
+        it('UD1 影像: 網址為空白以外之文字(載入時去除頭尾空白)且四至皆有效才有 bounds, 可為數字字串; 其餘標示略過', function() {
             let image = { url: 'a.png', latMin: 23, latMax: 24, lngMin: 120, lngMax: 121 }
             let f = (o) => {
                 let r = normImageSet({ image: o })
@@ -324,10 +331,12 @@ describe('unit-opts', function() {
             assert.deepEqual(f({ ...image, latMin: -90, latMax: 90, lngMin: -500, lngMax: 0 }), [[[-90, -500], [90, 0]], ''])
             let no = [null, 'image']
             for (let key of Object.keys(image)) {
-                for (let v of key === 'url' ? BAD_STR : BAD_NUM) assert.deepEqual(f({ ...image, [key]: v }), no, `${key}=${show(v)}`)
+                for (let v of key === 'url' ? BAD_TEXT : BAD_NUM) assert.deepEqual(f({ ...image, [key]: v }), no, `${key}=${show(v)}`)
                 if (key.startsWith('lat')) for (let v of [90.1, -90.1]) assert.deepEqual(f({ ...image, [key]: v }), no, `${key}=${v}`)
             }
             for (let v of [undefined, null, 'abc', 5, [], {}]) assert.deepEqual(f(v), no, show(v))
+            for (let [url, want] of urls()) assert.equal(normImageSet({ image: { ...image, url } }).useUrl, want, show(url))
+            assert.equal(normImageSet({ image: null }).useUrl, '')
         })
 
         it('UD2 折線與多邊形: useLatLngs 為繪製用, 無效者為空陣列並標示略過', function() {
@@ -403,6 +412,141 @@ describe('unit-opts', function() {
             for (let type of types) norm[type](set)
             normPoint('p', freeze({ latLng: ['24', 121], iconSize: ['1', 2] }), freeze(normPointSet(set).def))
             for (let panel of ['panelBaseMaps', 'panelCompassRose', 'panelLabels', 'panelLegends']) readPanel(freeze({ [panel]: { width: '5', useItems: ['lat'] } }), panel)
+        })
+
+        it('UD5 geojson 之各層引用同一物件: 每個清單只讀取一次, 深度 30 層於 10 毫秒內完成; 判定與逐一走訪者相同(含循環引用、超過 100 層、兼具兩種清單者)', function() {
+            let n = 0
+            let list = (type, key, v) => Object.defineProperty({ type }, key, {
+                enumerable: true,
+                get: () => {
+                    n++
+                    return [v, v]
+                },
+            })
+            let GC = (v) => list('GeometryCollection', 'geometries', v)
+            let FC = (v) => list('FeatureCollection', 'features', v)
+            let nest = (k, wrap, v) => Array.from({ length: k }).reduce((r) => wrap(r), v)
+            let point = { type: 'Point', coordinates: [121, 23] }
+            let feature = { type: 'Feature', geometry: point }
+            for (let [name, wrap, v] of [['GeometryCollection', GC, point], ['FeatureCollection', FC, feature]]) {
+                for (let [k, want] of [[14, true], [14, false]]) {
+                    n = 0
+                    assert.equal(isGeojson(nest(k, wrap, want ? v : { type: 'Point', coordinates: [121] })), want, name)
+                    assert.ok(n <= k * 10, `${name} ${k} 層讀取清單 ${n} 次`)
+                }
+                let ms = Infinity
+                for (let i = 0; i < 5 && ms >= 10; i++) {
+                    let geojson = nest(30, wrap, v)
+                    let t0 = performance.now()
+                    assert.equal(isGeojson(geojson), true)
+                    ms = Math.min(ms, performance.now() - t0)
+                }
+                assert.ok(ms < 10, `${name} 30 層費時 ${ms} 毫秒`)
+                //同一物件先後用於不同深度: 各處皆須計其所在之深度
+                let s = nest(60, wrap, v)
+                for (let [k, want] of [[39, true], [40, false]]) {
+                    for (let vs of [[s, nest(k, wrap, s)], [nest(k, wrap, s), s]]) {
+                        let top = name === 'FeatureCollection' ? { type: name, features: vs } : { type: name, geometries: vs }
+                        assert.equal(isGeojson(top), want, `${name} 合計 ${61 + k} 層`)
+                    }
+                }
+                //每層兩個不同之清單, 皆引用下一層之兩個: 不同清單所含之同一物件亦只讀取一次
+                let multi = (vs) => (name === 'FeatureCollection' ? { type: name, features: vs } : { type: name, geometries: vs })
+                let count2 = 0
+                let pair = (vs) => [0, 1].map(() => {
+                    let r = multi(vs)
+                    let key = name === 'FeatureCollection' ? 'features' : 'geometries'
+                    return Object.defineProperty(r, key, {
+                        get: () => {
+                            count2++
+                            return vs
+                        },
+                    })
+                })
+                let vs = [v]
+                for (let i = 0; i < 14; i++) vs = pair(vs)
+                assert.equal(isGeojson(multi(vs)), true)
+                assert.ok(count2 <= 14 * 2 * 10, `${name} 每層兩個清單讀取 ${count2} 次`)
+                //空清單與只含沒有幾何之元素者各計一層: 位於第100層有效, 第101層無效, 已於較淺處驗過者亦同
+                let nones = name === 'FeatureCollection' ? [{}, { type: 'Feature', geometry: null, coordinates: [121, 23] }] : [null]
+                for (let e of [multi([]), ...nones.map((t) => multi([t]))]) {
+                    let chain = (k) => Array.from({ length: k }).reduce((r) => multi([r]), e)
+                    for (let [k, want] of [[98, true], [99, false]]) {
+                        assert.equal(isGeojson(multi([chain(k)])), want, `${name} 空清單位於第 ${k + 2} 層`)
+                        assert.equal(isGeojson(multi([e, chain(k)])), want, `${name} 空清單先用於第 2 層, 再位於第 ${k + 2} 層`)
+                    }
+                }
+            }
+
+            //oracle, 依規則逐一走訪而不記錄
+            let isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+            let isNone = (v) => v === undefined || v === null
+            let geometry = (v, ps) => {
+                if (!isObj(v)) return false
+                if (v.type === 'GeometryCollection') return ps.length < 100 && !ps.includes(v) && Array.isArray(v.geometries) && v.geometries.every((g) => isNone(g) || geometry(g, [...ps, v]))
+                return v.type === 'Point' && v.coordinates.length === 2
+            }
+            let whole = (v, ps = []) => {
+                if (!isObj(v)) return false
+                if (v.features) return ps.length < 100 && !ps.includes(v) && Array.isArray(v.features) && v.features.every((f) => isObj(f) && ((!f.geometries && !f.geometry && !f.features && !f.coordinates) || whole(f, [...ps, v])))
+                if (v.type === 'Feature') return isNone(v.geometry) || geometry(v.geometry, ps)
+                return geometry(v, ps)
+            }
+            //固定種子之隨機結構: 各節點隨機引用其他節點(含自己與祖先)
+            let seed = 7
+            let rand = (k) => {
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                return Math.floor(seed / 65536) % k
+            }
+            let count = [0, 0]
+            for (let i = 0; i < 4000; i++) {
+                let nodes = Array.from({ length: 2 + rand(5) }, () => [
+                    { type: 'GeometryCollection', geometries: [] },
+                    { type: 'FeatureCollection', features: [] },
+                    { type: 'GeometryCollection', geometries: [], features: [] },
+                    { type: 'Feature', geometry: null },
+                    point,
+                ][rand(5)]).map((v) => (v === point ? v : { ...v, ...(v.geometries ? { geometries: [] } : {}), ...(v.features ? { features: [] } : {}) }))
+                nodes.forEach((v, k) => {
+                    //多往後引用而少往前, 使有效與循環者皆有
+                    let pick = () => (rand(8) === 0 ? nodes[rand(nodes.length)] : nodes[k + 1 + rand(3)] || point)
+                    for (let key of ['geometries', 'features']) {
+                        if (v[key]) v[key].push(...Array.from({ length: rand(4) }, pick))
+                    }
+                    if (v.type === 'Feature') v.geometry = rand(4) === 0 ? null : pick()
+                })
+                let want = whole(nodes[0])
+                count[want ? 1 : 0]++
+                assert.equal(isGeojson(nodes[0]), want, `第 ${i} 組`)
+            }
+            assert.ok(Math.min(...count) > 400, `無效與有效之組數 ${count}`)
+        })
+
+        it('UD7 findSet: 索引 k 仍為該組者優先, 否則為該物件首次出現之索引; 不是物件者只看索引 k; 沒有者為 -1, 含索引 k 等於長度而該組未給者', function() {
+            let a = {}
+            let b = {}
+            for (let [sets, set, k, want] of [
+                [[a, b, a], a, 2, 2], [[a, b, a], a, 0, 0], [[a, b, a], a, 1, 0], [[a, b], b, 0, 1], [[b], a, 0, -1], [[], a, 0, -1],
+                [['x', 'y'], 'y', 1, 1], [['x', 'y'], 'y', 0, -1], [['x'], 'x', 1, -1], [[null], null, 0, 0], [[a], null, 0, -1],
+                [[a], undefined, 1, -1], [[], undefined, 0, -1], [[undefined], undefined, 0, 0],
+            ]) assert.equal(findSet(sets, set, k), want, `${sets.length} 組, 索引 ${k}, 預期 ${want}`)
+        })
+
+        it('UD6 geojson 之 latLngs: 數量多時逐一收集, 一筆含 20 萬個與 4 萬筆各一個皆依序且不溢位', function() {
+            let rings = Array.from({ length: 200000 }, (v, k) => [[[k % 180, 0]]])
+            let mk = (features) => ({ geojson: { type: 'FeatureCollection', features: features.map((coordinates) => ({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates } })) } })
+            let same = (a, b) => a.length === b.length && a.every((v, k) => v === b[k])
+            assert.ok(same(normGeojsonSet(mk([rings])).latLngs, rings), '一筆含 20 萬個')
+            let some = rings.slice(0, 40000)
+            let set = mk(some.map((v) => [v]))
+            let ms = Infinity
+            for (let i = 0; i < 5 && ms >= 700; i++) {
+                let t0 = performance.now()
+                let { latLngs } = normGeojsonSet(set)
+                ms = Math.min(ms, performance.now() - t0)
+                assert.ok(same(latLngs, some), '4 萬筆各一個')
+            }
+            assert.ok(ms < 700, `4 萬筆費時 ${ms} 毫秒(隨數量之平方增加者逾 1 秒)`)
         })
 
     })

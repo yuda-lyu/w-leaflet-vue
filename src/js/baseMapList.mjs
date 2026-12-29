@@ -7,13 +7,14 @@ import isbol from 'wsemi/src/isbol.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import defBaseMaps from './defBaseMaps.mjs'
+import { readUrl } from './textOpts.mjs'
 
 
-//單一底圖之各欄位: 未給與無效值皆取預設, url無效者為空字串而不建立圖層; maxzoom與attribution見baseMapSetting.mjs, 其餘欄位照原樣
+//單一底圖之各欄位: 未給與無效值皆取預設, url去除頭尾空白, 無效者為空字串而不建立圖層; maxzoom與attribution見baseMapSetting.mjs, 其餘欄位照原樣
 function normBaseMap(baseMap) {
     let rd = getOptReader('w-leaflet-vue', baseMap)
-    let r = {}
-    each(['name', 'url', 'layers', 'colorShade'], (key) => {
+    let r = { url: readUrl(rd, 'url', '') }
+    each(['name', 'layers', 'colorShade'], (key) => {
         r[key] = rd(key, '', isestr)
     })
     r.type = rd.enum('type', '', ['wms', 'style'])

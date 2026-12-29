@@ -1,6 +1,6 @@
 # 規則帳本:視野、設定值、資料集合、面板
 
-由 `rulebook.md` 分出.測試檔簡稱:〔單元〕`test/unit-opts.test.mjs`、〔移動〕`test/unit-mapMover.test.mjs`、〔點〕`test/unit-points.test.mjs`(PL1～PL27)與 `test/unit-points-events.test.mjs`(PL28～PL42)、〔瀏覽器〕`test/e2e-opts.test.mjs`.底圖清單見 `rulebook_basemap.md`,層級範圍見 `rulebook.md`.
+由 `rulebook.md` 分出.測試檔簡稱:〔單元〕`test/unit-opts.test.mjs`、〔移動〕`test/unit-mapMover.test.mjs`、〔點〕`test/unit-points.test.mjs`(PL1～PL27、PL43、PL44)與 `test/unit-points-events.test.mjs`(PL28～PL42)、〔主元件〕`test/unit-map.test.mjs`、〔瀏覽器〕`test/e2e-opts.test.mjs`.底圖清單見 `rulebook_basemap.md`,層級範圍見 `rulebook.md`.
 
 ## 共同判準
 
@@ -8,8 +8,8 @@
 - **不得原樣帶過**:六型集合與點以 `{ ...set, ...正規化結果 }` 組成,凡元件自己會用到之鍵皆須列於正規化結果,不得由 `...set` 帶入;新增鍵時依 N1 逐鍵決定範圍與預設.原樣帶過者只供事件與 slot 取用(使用端自訂之鍵、原始之 `latLng`、`latLngs`、`geojson`、`image`).
 - **數字**:數字字串有效;`NaN`、`±Infinity`、`'Infinity'`、`'0x10'`、`'12abc'`、空字串、布林、陣列、物件無效.不得以 `Number(v)`、`parseFloat`、`isnum`、`cdbl`、lodash `isNumber` 直接判定.
 - **資料**(座標、影像、geojson、等值線之點)無效者只略過該筆而保留其索引與面板列,`console.warn` 一則,格式 `[w-leaflet-vue] invalid <型>[<索引>].<鍵>: must be …, this set is skipped`,不含輸入值.同一筆同一鍵之同一訊息不重複(`warnBad`),變為有效後又無效者再警告.未給資料者不警告.
-- **不改寫**使用端所給之 `opt`,例外只有 `center`、`zoom`(V5)與各集合之 `visible`(S3).
-- 同一鍵只在一處判定:座標 `src/js/latLng.mjs`、geojson `geojsonCheck.mjs`、集合與點 `setOpts.mjs`、圖標 `iconOpts.mjs`、面板 `panelOpts.mjs`、層級 `normalizeZoom.mjs`.皆為內部模組,註解不用 JSDoc 形式.
+- **不改寫**使用端所給之 `opt`,例外只有 `center`、`zoom`(V5)與各集合之 `visible`(S3);不可寫入者不寫,亦不拋錯、不警告.
+- 同一鍵只在一處判定:座標 `src/js/latLng.mjs`、geojson `geojsonCheck.mjs`、集合與點 `setOpts.mjs`、圖標 `iconOpts.mjs`、面板 `panelOpts.mjs`、層級 `normalizeZoom.mjs`、顏色與網址 `textOpts.mjs`(N5).皆為內部模組,註解不用 JSDoc 形式.
 - 盤點指令:`Grep "isnum|cdbl|isNumber\(|parseFloat|parseInt" src/components src/js`(判準:零命中);`Grep "Number\(|map\(Number\)" src/js src/components`(判準:7 處,`baseMapSetting.mjs`、`iconOpts.mjs`、`latLng.mjs`、`normalizeZoom.mjs` 各一處與 `setOpts.mjs` 兩處(色階之鍵、門檻值)皆先經 `isenum` 或 `iseint` 判定,`Radios.vue` 一處為本元件自己寫入之索引).
 
 ## 視野
@@ -29,22 +29,24 @@
 ### V3 `opt.center`
 
 - 長度須為 2 且符合 V2,否則取預設 `[23.5, 121.1]`,初始與執行期相同.
-- 測試:〔瀏覽器〕OV4.
+- 測試:〔主元件〕UW7;〔瀏覽器〕OV4.
 
 ### V4 地圖之移動只由一處發出
 
 - 規則:元件對地圖之平移與縮放皆由 `src/js/mapMover.mjs` 發出(`changeOpt` 與 `panTo` 呼叫其 `go`).`l-map` 之 `:center`、`:zoom` 綁 `viewInit`,只供建圖,其後不變:`l-map` 監看兩者而各自移動地圖,與另一次移動互相中斷,會停在半路.
 - 未到位前之各次移動合併為一個目標,只改其中一項者另一項沿用未到位之目標;使用者以拖曳等操作中斷者放棄目標,其後以地圖現況為準.縮放動畫開始前與進行中、雙指縮放與拖曳途中收到者,待其結束後補做.移動途中元件尺寸改變者重新移動至目標.
 - 是否忙碌以動畫與手勢之狀態判定,不以層級是否為整數判定:使用端自行 `flyTo` 而被打斷者停在非整數層級,其後不會再有事件,以層級判定即永遠等待.層級是否已到位以地圖實際採用者(`_limitZoom`)比較:使用端可能改過地圖之層級上下限.
-- `opt` 與上次取得或寫回之值相同者不移動;目標與地圖現況相同(同層級而中心相差不足 1 像素)者亦不移動.
+- `opt` 與上次取得或寫回之值相同者不移動(V7);目標與地圖現況相同(同層級而中心相差不足 1 像素)者亦不移動.
 - 盤點指令:`Grep "setView|panTo\(|setZoom|flyTo|fitBounds|panBy" src/components src/js`(判準:對 Leaflet 地圖之呼叫只有 `mapMover.mjs` 之 `map.setView` 一處;`WLeafletVue.vue` 之 `panTo` 為公開方法).
 - 測試:〔移動〕MM1～MM10、MM12～MM15;〔瀏覽器〕OV5～OV8、OV10～OV13.
 
 ### V5 寫回 `opt.center`、`opt.zoom`
 
 - 平移、縮放動畫、雙指縮放(Z4)與拖曳途中不寫回,到位後才寫回,故 `opt` 不出現中途值.寫回集中於 `writeOpt`,`opt` 未給或為 `null` 時不拋錯.
-- 盤點指令:`Grep "writeOpt\(|vo\.opt\[|vo\.opt\.\w+ = " src/components/WLeafletVue.vue`(判準:`updateZoom`、`updateCenter` 各一處呼叫,其前皆有 `isMoving` 之檢查,`updateZoom` 另有整數層級之檢查;指派只在 `writeOpt` 內).
-- 測試:〔瀏覽器〕OV5、OV6、OV9、OV11、OV12;底圖分冊之 BM17、BM17b.
+- 以 `$set` 寫入:未宣告該鍵者直接指派時父層無從得知.不可寫入者(凍結、不可擴充而無此鍵、唯讀之鍵含繼承者、只有讀取函數、Vue 之 `readonly()` 所得者)不寫入,不拋錯、不警告;判定於 `setOpts.mjs` 之 `canWrite`,與各集合之 `visible`(S3)共用.
+- 本元件沒有 `update:center`、`update:zoom` 事件:使用端由 `opt` 得知,不可寫入者不得知.
+- 盤點指令:`Grep "writeOpt\(|vo\.opt\[|vo\.opt\.\w+ = " src/components/WLeafletVue.vue`(判準:`updateZoom`、`updateCenter` 各一處呼叫,其前皆有 `isMoving` 之檢查,`updateZoom` 另有整數層級之檢查;直接指派零命中).
+- 測試:〔主元件〕UW1、UW2、UW6;〔瀏覽器〕OV5、OV6、OV9、OV11、OV12、OV15;底圖分冊之 BM17、BM17b.
 
 ### V6 銷毀
 
@@ -53,6 +55,13 @@
 - 作法:於 `beforeDestroy` 內執行,父元件之 `beforeDestroy` 早於子元件(含地圖)之移除.新增延遲工作者須同時加入取消.
 - 測試:〔移動〕MM11;〔瀏覽器〕OV14(10 種途中卸載)、OS10;底圖分冊 B15.
 
+### V7 使用端之變更以[本次所給與上次所給不同]判定
+
+- 規則:`changeOpt` 以 `readView` 取得正規化後之 `center`、`zoom`,與 `vo.viewGiven`(上次所給)不同,且與地圖現況不同者才移動;兩者分別判定,只有一個改變者另一個維持現況.不得只與地圖現況比較:寫不回 `opt` 者(凍結、模板內之物件字面值)其後仍給原值,而地圖已被使用者移動,會移回.
+- 寫回後 `viewGiven` 是否更新依 `opt` 是否為父層資料(有 `__ob__`)而定:父層資料者其後讀到者為寫回之值,故更新,其後再給最初之值者移回;模板與 `computed` 產生者,父層重繪時又為原值,故不更新.
+- 已知限制:使用端於使用者移動後,以更早(寫回之前)之座標換新 `opt` 者,與刻意指定該座標無從分辨,地圖移至該座標.拖曳途中收到與拖曳前相同之值者不移動(OV16).
+- 測試:〔主元件〕UW3～UW5、UW8;〔瀏覽器〕OV15、OV16.
+
 ## 數值與樣式
 
 ### N1 各鍵之範圍與預設
@@ -60,14 +69,16 @@
 | 鍵 | 範圍 | 預設(無效時) | 測試 |
 |---|---|---|---|
 | 折線、多邊形、geojson 之 `lineWidth` | 大於等於 0 | 3 | UN1、ON1 |
-| 同上之 `lineColor`、`fillColor` | 非空字串 | 藍色,見 JSDoc | UN1 |
+| 同上之 `lineColor`、`fillColor` | 空白以外之文字(N5) | 藍色,見 JSDoc | UN1 |
 | 同上之 `lineColorHover`、`lineWidthHover`、`fillColorHover` | 同未滑入者 | 同未滑入之值 | UN1、OS7 |
 | 點集合之 `lineWidth`、`size` | 大於等於 0(0 照用) | 1、10 | UN3、ON1 |
 | 點之 `lineWidth`、`size` | 大於 0 | 集合之值(0 亦沿用集合) | UN4、ON1 |
-| 點之 `type`、`lineColor`、`fillColor` | `'icon'`、`'circle'`;非空字串 | 集合之值 | UN4、ON2 |
+| 點之 `type`、`lineColor`、`fillColor` | `'icon'`、`'circle'`;空白以外之文字 | 集合之值 | UN4、ON2 |
+| 點集合之 `lineColor`、`fillColor` | 空白以外之文字 | 白色、藍色,見 JSDoc | UN3 |
+| `panelBackgroundColor` | 空白以外之文字 | `'rgba(255,255,255,0.95)'` | UT2 |
 | 等值線之 `lineWidth`、`lineWidthHover` | 大於等於 0 | 1、3 | UN2、ON4 |
 | 等值線之 `fillOpacity`、`fillOpacityHover` | 0～1 | 0.2、0.5 | UN2、ON4 |
-| 等值線之 `lineColor`、`lineColorHover` | 非空字串 | `''`,由各階之顏色決定 | UN2、ON4 |
+| 等值線之 `lineColor`、`lineColorHover` | 空白以外之文字 | `''`,由各階之顏色決定 | UN2、ON4 |
 | 等值線之 `changeStyleWhenHover` | 布林 | `true` | UN2、ON4 |
 | 等值線之 `legendNumDig` | 整數 0～100 | `null`(不取位) | UN2、ON5 |
 | 等值線之 `legendMsg` | 非空字串 | `''` | UN2、ON10 |
@@ -83,6 +94,7 @@
 - `iconSize` 兩元素皆大於 0;`iconAnchor` 兩元素皆有限數;`popupAnchor`、`tooltipAnchor` 前兩個元素皆有限數.任一元素無效即整個陣列視為未給.
 - 點與集合逐鍵取值,點優先.合併後 `iconSrc`、`iconSize`、`iconAnchor` 三者皆有效才用自訂圖標,否則整個用預設圖標(同類套件 `w-maplibregl-vue` 於缺尺寸時以預設尺寸畫自訂圖標,兩者不同).`popupAnchor`、`tooltipAnchor` 有效者一律採用;未給時自訂圖標為 `[0,-高/1.5]`,預設圖標為 `[0,-16]`、`[0,-40/3.5]`.
 - 點未自帶任何圖標鍵者共用集合之同一個 `Icon`;圓點之錨點物件依半徑共用.
+- 更換圖標時 Leaflet 沿用同一個圖片元素,焦點與其事件監聽皆不變,故不必重新掛上(OT5).改以新元素取代者須一併處理.
 - 測試:〔單元〕UN5;〔瀏覽器〕ON6、ON7.
 
 ### N3 等值線計算與上色用之鍵
@@ -105,13 +117,24 @@
 |---|---|---|
 | `legendTextFormater` | `low`、`up`、`delimiter` 不是字串或有限數者,該欄維持原文字 | 維持原文字,警告一次 |
 | `legendTextExtra` | 不是字串或有限數者為空字串 | 空字串,警告一次 |
-| `getColor` | 不是非空字串者取由 `gradient` 所得之顏色 | 同左,警告一次 |
+| `getColor` | 不是空白以外之文字者取由 `gradient` 所得之顏色 | 同左,警告一次 |
 | `funLatLng`(`panTo`) | 拋錯(V2) | 拋出至呼叫端,地圖不移動 |
 | `modifyItemsVisible` 之函數 | 不是布林者該項不變更,六型相同;每個元件只警告一次,不含回傳值 | 拋出至呼叫端 |
 | 五型 `*SetsClick` | 不使用回傳值 | 由 Vue 記錄於主控台,不影響地圖 |
 
 - 判準:於繪製途中由元件呼叫者不得拋出,否則整個元件停止繪製;由使用端呼叫之方法內者照常拋出.使用端以 Leaflet 之 `on` 自行掛上之事件處理函數見 D4.
 - 測試:〔點〕PL38;〔瀏覽器〕ON12、OV2、OS3、OS6.
+
+### N5 文字、HTML、顏色與網址
+
+- **以文字顯示**:各集合與點之 `title`、底圖之 `name`、面板之標題與標註,皆以 `{{ }}` 輸出.**以 HTML 顯示**者只有等值線圖例之 `legendMsg`、`legendTextFormater` 與 `legendTextExtra` 之回傳,以及底圖之 `attribution`(顯示前經 `clearXSS`);前三者不清理,JSDoc 與 README 須寫明外來文字須先跳脫.同類套件 `w-maplibregl-vue` 須採同一規則.
+- 盤點指令:`Grep "v-html|innerHTML|insertAdjacentHTML|outerHTML|bindPopup|bindTooltip|setContent|divIcon" src`(判準:`v-html` 5 處,皆於 `WLeafletVue.vue` 之圖例,1 處為 `legendMsg`,4 處為色階文字;`pointLayers.mjs` 之 `setContent` 1 處,內容為插槽之元素;其餘命中皆為註解).
+- **顏色**以 `textOpts.mjs` 之 `isNotBlank` 判定:去除頭尾空白後不為空者原樣採用,不檢查是否為有效之顏色(`gradient` 之顏色須可內插,另依 N3).
+- **網址**(底圖與影像之 `url`、點之 `iconSrc`、羅盤之 `iconSrc*`)去除頭尾空白後使用,為空者視為未給.使用端所給之物件不改寫,影像另存於 `useUrl`.
+- 空白依 `String.prototype.trim`:半形與全形空白、不換行空白、定位、換行、BOM.不含零寬空白(U+200B),該字元視為一般文字.
+- 不屬顏色與網址之字串鍵(`title`、`msg`、`name`、`layers`、`id`、`legendMsg`、`colorShade`、`attribution`)不去除空白.
+- 盤點指令:`Grep "(Color|color|Src|url)'.*isestr" src/components src/js`(判準:零命中).
+- 測試:〔單元〕UP3、UN1～UN5、UD1;〔主元件〕UT1、UT2;〔清單決定〕BL2;〔瀏覽器〕ON13、OB7.
 
 ## 資料集合
 
@@ -121,11 +144,14 @@
 |---|---|---|---|---|
 | 點之 `latLng` | V2 | `undefined`、`null`、`[]` | 略過該點,`id` 與其餘點之索引不變;每組合計一則,列出點數 | UN4、OD1 |
 | 折線、多邊形之 `latLngs` | 各層任一頂點皆符合 V2 | 非陣列、沒有頂點 | 略過該組 | UV2、UD2、OD2 |
-| 影像之 `image` | `url` 非空字串,四至皆有限數,緯度 -90～90 | 無(未給亦警告) | 略過該張 | UD1、OD3 |
+| 影像之 `image` | `url` 為空白以外之文字,四至皆有限數,緯度 -90～90 | 無(未給亦警告) | 略過該張 | UD1、OD3 |
 | geojson | 交 Leaflet 解析不拋錯,且各位置之前兩值為有限數,第三個以後之值為 `undefined`、`null`、數字或字串 | `undefined`、`null`、`{}` | 略過該組 | UD3、OD4 |
 | 等值線之 `points` | w-gis `calcContours` 可算出;夾雜之無效點由其剔除 | 非陣列、`[]` | 無色帶、圖例無色階 | OD5 |
 
 - geojson 之 `FeatureCollection` 與 `GeometryCollection` 至多巢狀 100 層;循環引用以祖先是否含自己判定而為無效,同一物件重複引用者有效.
+- 同一物件重複引用者只檢查一次:各清單記下其內之層數(`geojsonCheck.mjs` 之 `getListDepth`),再次遇到時以目前層數加上該層數判定.逐一走訪者,每層引用兩次時耗時隨層數倍增.兼具 `features` 與 `geometries` 之物件,其元素另起一份紀錄.
+- 收集 `MultiPolygon` 之座標逐一加入,不於迴圈內重建陣列(耗時隨數量之平方增加),亦不把全部元素一次展開為引數(數量多時溢位).
+- 測試:〔單元〕UD5(與逐一走訪者對照)、UD6.
 
 - 折線與多邊形之層級以第一個非空之陣列子元素判定,不以首值是否為數字判定:後者於首頂點無效時會當成多一層.
 - 元素(含點)不是物件者視為 `{}` 而保留其列;`points` 內之 `[緯度,經度]` 陣列照收.
@@ -155,11 +181,12 @@
   - 拖曳地圖途中移入者於拖曳結束後才開啟提示(同 Leaflet),由 `waits` 自行記錄:其間插槽撤掉或沒有內容者取消.
   - 開啟、切換、定位用 Leaflet 既有之方法.本套件把 `popupAnchor` 設為提示與彈窗之 `offset`,而 Leaflet 對圖標另加圖標自己之錨點,故圖標型之彈窗位移為 `popupAnchor` 之兩倍(預設值即依此調校),提示為一倍 `popupAnchor` 加 `tooltipAnchor`;圓點皆為一倍,固定為半徑之 1/1.5.遞補被移除之點者取遞補之點自己之位移.點擊時先通知 `pointSetsClick` 再開啟.
   - 內容更新後只重算位置(`_updatePosition`):`update` 會重新放入內容而使輸入框失去焦點,`setLatLng` 會移動地圖.
-- 圓點之疊放次序:圓點全部連續且依清單次序時(`sorted`),整段移到最上只改首尾之鏈結(`raiseRun`),工作量與點數無關;有圓點新加入地圖,或曾被單獨置頂、置底者,逐點處理一次.
+- 圓點之疊放次序:圓點全部連續且依清單次序時,整段移到最上只改首尾之鏈結(`raiseRun`),工作量與點數無關;已在最上者不動作.個別加入地圖或曾被單獨置頂、置底之圓點記於 `moved`:皆在清單之末段者(只於最後新增),先把其前之一段移到最上,再逐一處理末段,工作量與新增之點數相當;其餘逐點處理一次.
+- 1 萬圓點時於最後新增一點約 24 毫秒(原 72 毫秒,閒置時之中位數).平移結束後占用主執行緒 50～80 毫秒,成本為 Leaflet 重繪 1 萬圓點;`opt` 之深層監看於平移途中不執行,寫回後之走訪亦遠小於重繪,故不更動監看之方式.
 - 用到 Leaflet 1.9 之內部:畫布之 `_order`(`{ layer, prev, next }`)、`_drawFirst`、`_drawLast`、`_requestRedraw`、`_bounds`;圖層之 `_tooltip`、`_popup`、`_openPopup`、`_setAriaDescribedByOnLayer`、`_moveTooltip`、`_movePopup`、`_tooltipHandlersAdded`、`_popupHandlersAdded`;提示與彈窗之 `_updatePosition`、`_prepareOpen`;地圖之 `_layers`、`_mapPane`.升版 Leaflet 時先執行 `test/unit-points.test.mjs`(PL7～PL10 逐一核對鏈結之順向與逆向),再執行 `test/e2e-opts.test.mjs`.
 - `popupFeatureById` 先依序查各點集合之 `id` 對照表(查詢時才建立),沒有才查 `$refs`(折線、多邊形);`id` 重複者取第一個有效者,跨型別重複者以點為準(ON11).呼叫後彈窗為開啟者回傳其座標,沒有開啟(未顯示、沒有內容)者回傳 `null` 而不取上次之座標,沒有該點者為 `undefined`.
 - 盤點指令:`Grep "l-marker|l-circle-marker|v-for=.*points" src`(判準:零命中).
-- 測試:〔點〕PL1～PL28、PL32、PL34～PL37(PL23 為隨機改動與重新掛載之對照,PL24～PL26 為沿用,PL27 為圖標之比對,PL28 為顯隱與其他改動同輪之各種組合);〔瀏覽器〕OT1～OT4、ON8、ON11.
+- 測試:〔點〕PL1～PL28、PL32、PL34～PL37、PL43、PL44(PL23 為隨機改動與重新掛載之對照,PL24～PL26 為沿用,PL27 為圖標之比對,PL28 為顯隱與其他改動同輪之各種組合,PL43 為只於最後新增者之工作量,PL44 為個別加入、置頂、置底後之次序);〔瀏覽器〕OT1～OT5、ON8、ON11.
 
 ### D4 途中同步呼叫使用端之函數
 
@@ -201,16 +228,19 @@ Leaflet 於加入、移除、移動、開關提示與彈窗之途中同步發出
 ### S3 顯隱之寫回
 
 - 面板點選(`toggleItem`)與 `modifyItemsVisible` 共用 `setItemVisible`:只收布林(N4),同步面板列、`opt` 該筆(以 `$set`,使未宣告 `visible` 者之父層亦得知)、內部集合.
-- 可寫回與否由 `isWritable` 判定:與讀取器同一判定之一般物件且 `visible` 可改寫.不可寫回者(不是物件、類別實例、凍結者)之顯隱存於內部(`vo.visibles`),只於同一份清單之同一元素沿用,清單或元素已換者取新資料之預設.
+- 可寫回與否由 `isWritable` 判定:與讀取器同一判定之一般物件且 `visible` 可寫入(`canWrite`,V5).不可寫回者(不是物件、類別實例、凍結者)之顯隱存於內部(`vo.visibles`),以元素本身為鍵(不是物件者以索引),其前之組增減後仍屬該組;清單或元素已換者取新資料之預設.
 - 各組之顯隱只由 `getVisibles` 取得.盤點指令:`Grep "\.visible = |'visible'" src/components/WLeafletVue.vue`(判準:指派只在 `syncSetsVisible`、`setItemVisible`).
-- 測試:〔單元〕US3;〔瀏覽器〕OS3、OS11、OS12.
+- 測試:〔單元〕US3;〔主元件〕UI3、UW6;〔瀏覽器〕OS3、OS11、OS12.
 
 ### S4 換掉資料之同一輪內操作
 
-- 面板各列(`changeItems`)直接取自 `opt`,`toggleItem`、`modifyItemsVisible` 於操作前先更新各列,故同一輪內或延遲重建期間換掉、刪減、就地改資料者以新資料為準,不把舊資料之顯隱套到新資料.以型別與索引對應,新資料已無該組者不動作.
+- 面板各列(`changeItems`)直接取自 `opt`,`toggleItem`、`modifyItemsVisible` 於操作前先更新各列,故同一輪內或延遲重建期間換掉、刪減、就地改資料者以新資料為準,不把舊資料之顯隱套到新資料.
+- 面板之列、`opt` 之各組、內部集合三者以**組之物件本身**對應,不以索引:其前之組增減後,同一索引已是另一組.`setsOfItem` 記各列當時所指之組,`setsBuilt` 記內部集合重建時之各組,皆為清單之淺複本(使用端可就地增減);查找由 `getItemPos` 與 `findSet` 執行.
+- 該組已不在而同一位置為新資料之組者(整份換掉),對應至該位置;同一位置為原已列於他列之組、或位置已超出者不動作.同一物件重複列出、不是物件之元素,以索引對應.
+- 盤點指令:`Grep "updatePath" src/components`(判準:只用於組成各列之鍵與以 `getItemPos` 之結果查列,不得拆解出索引).
 - 每次操作只讀各組之鍵,工作量與組數成正比,不讀其內之點.
 - 底圖之同一規則見底圖分冊 B14.
-- 測試:〔瀏覽器〕OS4、OS5.
+- 測試:〔單元〕UD7;〔主元件〕UI1～UI6;〔瀏覽器〕OS4、OS5、OP9.
 
 ### S5 點擊函數
 
@@ -228,15 +258,15 @@ Leaflet 於加入、移除、移動、開關提示與彈窗之途中同步發出
 
 ### P1 逐鍵讀取
 
-- 七個面板皆由 `readPanel` 讀取,唯一出處為 `panelOpts.mjs`.`show`、`stopWheel`、`withPanel` 只收布林;`position` 只收四個角落;`title`、`lng`、`lat`、`zoom` 為字串(可為空字串);`iconSrc*` 為非空字串;`useItems` 為陣列.
+- 七個面板皆由 `readPanel` 讀取,唯一出處為 `panelOpts.mjs`.`show`、`stopWheel`、`withPanel` 只收布林;`position` 只收四個角落;`title`、`lng`、`lat`、`zoom` 為字串(可為空字串);`iconSrc*` 為網址(N5);`useItems` 為陣列,元素只收 `lng`、`lat`、`zoom`(`panelOpts.mjs` 之 `labelItems`),其餘略過,順序與重複照所給(同 w-maplibregl-vue).
 - 測試:〔單元〕UP1～UP3;〔瀏覽器〕OP1～OP3.
 
 ### P2 清單各列之識別
 
-- 規則:名稱可重複,不得以名稱辨識.圖層面板(`Checkboxs.vue`)送出點選時所見之該筆 `item`(`toggle`),以其型別與索引(`updatePath`)對應:各列依 `order` 排序,同一輪內排序改變時,畫面序號所指者已不同.底圖面板(`Radios.vue`)送出索引(`select`):底圖清單不排序,索引即為其識別(底圖分冊 B14).由使用端改變清單.
+- 規則:名稱可重複,不得以名稱辨識.圖層面板(`Checkboxs.vue`)送出點選時所見之該筆 `item`(`toggle`),以其所指之組對應(S4):各列依 `order` 排序,同一輪內排序改變時,畫面序號所指者已不同.底圖面板(`Radios.vue`)送出索引(`select`):底圖清單不排序,索引即為其識別(底圖分冊 B14).由使用端改變清單.
 - 單選有多筆為真時選最後一筆(疊於最上層者),不改寫 `opt`.
 - 點選後須自行同步各框之 `checked`:瀏覽器已自行切換,而結果與點選前相同者 Vue 不會更新該框.
-- 測試:〔瀏覽器〕OP4、OP5、OP7、OS4.
+- 測試:〔主元件〕UT3;〔瀏覽器〕OP4、OP5、OP7、OS4.
 
 ### P3 帶 `v-if` 之控制項以固定之元素包住
 
@@ -260,4 +290,5 @@ Leaflet 於加入、移除、移動、開關提示與彈窗之途中同步發出
 
 - 圖標型之點各為一個圖片元素,其建立與移動之時間由瀏覽器決定,點數多時以圓點為宜.
 - 點之 tooltip 位移取 `popupAnchor`,圖標型另加 `tooltipAnchor`;計算方式沿用.
+- geojson 之各層大量引用同一物件者(如 30 層各引用兩次),檢查雖快,而比對內容是否相同與 Leaflet 之繪製仍逐一走訪,層數多時頁面停止回應.一般之 GeoJSON 檔案由 JSON 解析而來,不會有共用之物件.
 - `opt` 內之鍵為會拋錯之存取器者,於複製資料時即拋錯,不在逐鍵讀取之保護範圍.

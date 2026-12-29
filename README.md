@@ -122,7 +122,8 @@ let opt = {
 - 需要金鑰或權杖之底圖服務,由使用端自行申請並寫入自給之 `url`,本套件不內建.
 - 不用底圖者給空陣列(`baseMaps: []`):不顯示底圖面板,也不請求任何底圖資源.未給 `baseMaps` 時沿用現行清單,首次為內建清單.
 - 向量底圖無法顯示時(不支援 WebGL2、樣式檔無法取得等),主控台有一則以 `[w-leaflet-vue]` 開頭之警告,資料圖層與面板照常可用;暫時性之失敗(含單次下載滿 30 秒未完成)會自行再試,尚未顯示成功者亦可再點選該底圖立即重試.已顯示之底圖其後圖磚下載失敗時不警告:向量底圖於移動地圖時即以上一層級之圖磚補上(較粗),該處移出視野再移回或改變縮放層級後恢復原解析度;圖磚與 WMS 底圖則須移出視野再移回,或改變縮放層級;服務之失敗回應可被瀏覽器快取者,移回或切走再切回時仍讀到同一份,須待快取到期或改變縮放層級.
-- 使用者縮放、平移後,層級與中心會寫回 `opt.zoom`、`opt.center`;拖曳與觸控雙指縮放途中不寫回,放開而地圖停止後才寫回.
+- 使用者縮放、平移後,層級與中心會寫回 `opt.zoom`、`opt.center`;拖曳與觸控雙指縮放途中不寫回,放開而地圖停止後才寫回.`opt` 不可寫入者(如以 `Object.freeze` 凍結)不寫回亦不拋錯,地圖停在使用者移至之處,其後給予與上次不同之層級或中心時才移動.
+- 使用者於面板改選之底圖不寫回 `opt`.其後改變其他設定、父層重繪而清單內容不變者,保留其改選;清單內容有變者,以所給之 `visible` 為準.要回到清單所給之底圖,於父層之 `data` 指派新的陣列(`opt.panelBaseMaps.baseMaps = [...list]`),內容相同亦可;清單於模板或 `computed` 內產生者、凍結者,須改變其內容.
 - `attribution` 可用 HTML,顯示前會去除腳本等不安全內容,外觀設定仍保留;內容須由使用端自行確認來源.
 - 高度 300 px 上下之矮小地圖,左下角之縮放鈕可能蓋住左上角面板下緣之資料圖層勾選框;可縮小底圖面板(`opt.panelBaseMaps.maxHeight`)或移動縮放鈕(`opt.panelZoom.position`).
 - 列印與擷圖含向量底圖,須等底圖載入完成.
@@ -132,6 +133,8 @@ let opt = {
 - 各鍵未給、給 `null` 或給無效值時取預設,不拋錯;數字鍵可給數字字串,`NaN`、`Infinity`、`'0x10'` 等無效.各鍵之範圍與預設見 [docs](https://yuda-lyu.github.io/w-leaflet-vue/module-WLeafletVue.html).
 - 座標為 `[緯度, 經度]` 陣列,緯度須介於 -90 至 90.某一點、某一組或某張影像之資料無效時,只有它不顯示,面板列仍保留,主控台有一則以 `[w-leaflet-vue]` 開頭之警告,其他資料照常;改為有效後即顯示.
 - 底圖缺有效之 `url` 者同此:保留於面板而不顯示,並警告,其他底圖照常.
+- 網址(底圖與影像之 `url`、各圖標來源)去除頭尾空白後使用,只有空白者視為無效.顏色只有空白者取預設,其他文字原樣採用,不檢查是否為有效之顏色.
+- 標題皆以文字顯示.等值線之 `legendMsg` 與 `legendTextFormater`、`legendTextExtra` 之回傳以 HTML 顯示,可用標記排版;內容含外來文字(使用者輸入、外部資料)者,須先跳脫再給.
 - 等值線之 `gradient`、`getColor`、`thresholds`、`polygonClipOuter`、`polygonsClipInner`、`polygonsContainInner` 無效時取預設而照畫,並警告.使用端之 `getColor`、`legendTextFormater`、`legendTextExtra` 拋錯或回傳無效值時,該處取預設之顏色或文字,拋錯者另有警告.
 - 未給 `visible` 時,點、折線、多邊形與 GeoJSON 顯示,影像與等值線不顯示.執行期可只改 `visible`;使用者於面板切換後會寫回該組之 `visible`.
 - 執行期改變集合之資料後約 0.3 秒更新,其間之多次改變合併為一次;內容相同者不重建圖層,故父層重繪時每次給新物件亦可.
@@ -178,6 +181,22 @@ export default {
 處理函數內可直接改變其他元素之位置與尺寸.短時間內連續改變時只送最後之高度;處理函數使該行高度又改變者,於下一次重繪後再送出改變後之高度,每次重繪最多送一次;元件銷毀後不再送出.
 
 ## Breaking changes
+
+### After 1.1.97
+
+Changes relative to 1.1.97. The names of the option keys, events, methods and slots are the same.
+
+1. **The `title` of a contour set is shown as text in the legend**, the same as in the layer panel. `legendMsg` and the values returned by `legendTextFormater` and `legendTextExtra` are shown as HTML, so put markup there. Escape text that comes from other sources before you pass it to them.
+2. **Base map selected by the user**:
+   - It is kept when other keys of `panelBaseMaps` change while the list stays the same array. Before, the selection went back to the `visible` of the list.
+   - Assigning a new array to the list in the `data` of the parent, or replacing `opt` with an object that contains a new array, selects by `visible` again, even if the content is the same. Before, a list with the same content was ignored. To keep the selection, reuse the same array.
+   - A list that is created in the template or in a `computed` property, or that is frozen, keeps the selection until its content changes.
+3. **`opt.center` and `opt.zoom`**: an `opt` that cannot be written to (for example a frozen one) no longer throws when the user moves the map, and an object literal in the template no longer moves the map back when the parent renders again. The map stays where the user left it until a different center or zoom is given. When the keys are not declared in `opt`, they are now added as reactive properties, so watchers and templates of the parent see them.
+4. **Colors and URLs that contain only white space** use the default, and so does an empty `panelBackgroundColor`. White space around a URL is removed. A base map or an image whose `url` is only white space is skipped with one console warning.
+5. **Compass rose**: when several base maps are visible, its color follows the `colorShade` of the one on top (the last one in the list that has a `colorShade`). Before, it followed the first one.
+6. **`opt.panelLabels.useItems`** only accepts `'lng'`, `'lat'` and `'zoom'`, and other elements are skipped. Before, each of them added a row.
+
+Also fixed: a click in the layer panel right after the sets were replaced, inserted or removed could toggle another set than the one shown in the row. Adding one circle to a set with 10,000 circles takes about one third of the time. GeoJSON whose collections use the same object many times, and sets with a large number of `MultiPolygon` features, no longer block the page while they are checked.
 
 ### After 1.1.94
 

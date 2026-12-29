@@ -36,6 +36,7 @@ import { LPolygon } from 'vue2-leaflet'
 import calcContours from 'w-gis/src/calcContours.mjs'
 import PopupRegion from './PopupRegion.vue'
 import TooltipRegion from './TooltipRegion.vue'
+import { isNotBlank } from '../js/textOpts.mjs'
 
 
 export default {
@@ -307,7 +308,7 @@ export default {
                     onError(err)
                 }
             }
-            if (!isestr(c)) {
+            if (!isNotBlank(c)) {
                 c = _c
             }
 

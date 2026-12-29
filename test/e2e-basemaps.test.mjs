@@ -423,11 +423,30 @@ describe('e2e-basemaps', function() {
         }
     }
 
+    //時限不依時間到期者(limit給null): 等到count所計之下載皆已送出而不再增加, 才使其到期; count可為非同步, 前提未成立時回傳0
+    //以縮短之時限使其到期者, 機器忙時尚未到達預期之階段即到期, 或再試後之載入亦逾時而多一次再試, 偶發轉紅
+    let expire = async (x, count) => {
+        let n = 0
+        let nSame = 0
+        await x.until(async () => {
+            let m = await count()
+            nSame = m > 0 && m === n ? nSame + 1 : 0
+            n = m
+            return nSame
+        }, (v) => v >= 6)
+        assert.equal(await due(x), 1, '前提: 計時中')
+    }
+    //主要來源之圖磚皆已有結果(無下載中者)
+    let isTilesEnd = (x) => x.page.evaluate(() => window.gls().every((v) => v._tiles && v._tiles.length > 0 && v._tiles.every((t) => t.state !== 'loading')))
+
     it('BM5b 樣式檔一直不回應而未離開: 滿 30 秒視為失敗而取消請求, 警告一則, 3、10、30 秒後各再試一次; 恢復後再次點選即顯示; 等待再試期間切走: 取消再試', async function() {
         let hang = true
-        let x = await open({ opt: genOpt([vec(), ras()]), init: [[fastRetry, { limit: 400 }]], route: async (r, u) => hang && u.href === URL_STYLE })
+        let x = await open({ opt: genOpt([vec(), ras()]), init: [[fastRetry, { limit: null }]], route: async (r, u) => hang && u.href === URL_STYLE })
         let nAbort = () => x.aborted.filter((u) => u === URL_STYLE).length
-        await x.until(nAbort, (n) => n === 4)
+        for (let i = 1; i <= 4; i++) {
+            await expire(x, () => (x.nReq(URL_STYLE) === i ? i : 0))
+            await x.until(nAbort, (n) => n === i)
+        }
         await x.page.waitForTimeout(600)
         assert.deepEqual([x.nReq(URL_STYLE), nAbort(), await getDelays(x), x.warns()], [4, 4, [3000, 10000, 30000], [W_STYLE]])
         hang = false
@@ -454,9 +473,10 @@ describe('e2e-basemaps', function() {
             let x = await open({
                 opt: genOpt([vec(), ras()]),
                 styles: { '/s': styleTile },
-                init: [[fastRetry, { limit: 1000 }]],
+                init: [[fastRetry, { limit: null }]],
                 route: async (r, u, y) => is(u) && y.nReq(URL_STYLE) === 1, //第一次載入者皆不回應
             })
+            await expire(x, () => x.reqs.filter((v) => is(new URL(v))).length)
             await x.until(x.shown, (v) => v)
             assert.deepEqual([x.warns(), await getDelays(x), x.nReq(URL_STYLE), await x.attr()], [[W_SOURCE], [3000], 2, 'Leaflet | TJ'])
             assert.equal(await x.pxWait(700, 100, RGB_TILE), RGB_TILE)
@@ -482,13 +502,15 @@ describe('e2e-basemaps', function() {
                 else return false
                 return true
             }
-            let x = await open({ opt: genOpt([vec()]), styles: { '/s': style }, init: [[fastRetry, { limit: 1500 }]], route })
+            let x = await open({ opt: genOpt([vec()]), styles: { '/s': style }, init: [[fastRetry, { limit: null }]], route })
+            await expire(x, () => x.nReq('/tj'))
             await x.until(x.shown, (v) => v)
             assert.deepEqual([await x.shown(), x.warns(), await getOvers(x), await getDelays(x), x.nReq(URL_STYLE)], [true, [W_SOURCE], ['https://fx.test/tj'], [3000], 2], name)
             assert.equal(await x.pxWait(700, 100, RGB_TILE), RGB_TILE, name)
             await x.ctx.close()
             if (body !== null) continue
-            x = await open({ opt: genOpt([vec()]), styles: { '/s': style }, init: [[fastRetry, { limit: 1500, delay: null }]], route })
+            x = await open({ opt: genOpt([vec()]), styles: { '/s': style }, init: [[fastRetry, { limit: null, delay: null }]], route })
+            await expire(x, () => x.nReq('/tj'))
             await failed(x)
             await x.pick('向量')
             await x.until(x.shown, (v) => v)
@@ -496,7 +518,8 @@ describe('e2e-basemaps', function() {
             await x.ctx.close()
         }
         //前次載入已取得說明檔(而圖磚皆失敗)者, 再試時重新判定
-        let x = await open({ opt: genOpt([vec()]), styles: { '/s': styleTile }, init: [[fastRetry, { limit: 1500 }]], route: async (r, u, y) => (isTile(u) && y.nReq(URL_STYLE) === 1 && (await fulfillStatus(r, 500), true)) || (isTj(u) && y.nReq(URL_STYLE) === 2 && (await fulfillJson(r, null), true)) })
+        let x = await open({ opt: genOpt([vec()]), styles: { '/s': styleTile }, init: [[fastRetry, { limit: null }]], route: async (r, u, y) => (isTile(u) && y.nReq(URL_STYLE) === 1 && (await fulfillStatus(r, 500), true)) || (isTj(u) && y.nReq(URL_STYLE) === 2 && (await fulfillJson(r, null), true)) })
+        await expire(x, () => (x.nReq(URL_STYLE) === 2 ? x.nReq('/tj') - 1 : 0))
         await x.until(x.shown, (v) => v)
         assert.deepEqual([await x.shown(), x.warns(), await getOvers(x), await getDelays(x), x.nReq(URL_STYLE)], [true, [W_SOURCE], ['https://fx.test/tj'], [3000, 10000], 3], '再試時內容為 null')
     })
@@ -507,7 +530,8 @@ describe('e2e-basemaps', function() {
             let gate = new Promise((resolve) => {
                 release = resolve
             })
-            let x = await open({ opt: genOpt([vec(), ras()]), styles: { '/s': styleTile }, init: [[fastRetry, { limit: 1000, delay: null }]], route: async (r, u, y) => u.pathname === url && y.nReq(url) === 1 && (await gate, false) })
+            let x = await open({ opt: genOpt([vec(), ras()]), styles: { '/s': styleTile }, init: [[fastRetry, { limit: null, delay: null }]], route: async (r, u, y) => u.pathname === url && y.nReq(url) === 1 && (await gate, false) })
+            await expire(x, () => x.nReq(url))
             await failed(x)
             release()
             await (shown ? x.until(x.shown, (v) => v) : x.page.waitForTimeout(1500))
@@ -520,11 +544,12 @@ describe('e2e-basemaps', function() {
 
     it('BM5c 各檔皆慢而單次未逾時限(合計已逾): 不算失敗; 該處圖磚皆 404、背景分頁不繪製而未要求圖磚: 不計時亦不警告', async function() {
         let slow = async (r, u) => {
-            if (u.hostname === 'fx.test') await sleep(3000)
+            if (u.hostname === 'fx.test') await sleep(4000)
             return false
         }
-        let x = await open({ opt: genOpt([vec()]), styles: { '/s': styleTile }, init: [[fastRetry, { limit: 6000 }]], route: slow })
-        await x.until(x.shown, (v) => v)
+        //三階段(樣式檔、說明檔、圖磚)合計12秒而逾時限, 單次則距時限6秒, 機器忙時仍不逾
+        let x = await open({ opt: genOpt([vec()]), styles: { '/s': styleTile }, init: [[fastRetry, { limit: 10000 }]], route: slow })
+        await x.until(x.shown, (v) => v, 60000)
         assert.deepEqual([await x.shown(), x.warns(), x.nReq(URL_STYLE), await getLimits(x)], [true, [], 1, []])
         await x.ctx.close()
 
@@ -558,7 +583,7 @@ describe('e2e-basemaps', function() {
             let x = await open({
                 opt: genOpt([vec()]),
                 styles: { '/s': style },
-                init: [[fastRetry, { limit: 1500 }], [stoppable]],
+                init: [[fastRetry, { limit: null }], [stoppable]],
                 route: async (r, u) => {
                     if (isHang && isHang(u)) return true
                     if (!isTile(u)) return false
@@ -571,7 +596,7 @@ describe('e2e-basemaps', function() {
                     return true
                 },
             })
-            await x.until(() => getOvers(x), (v) => v.length > 0)
+            await expire(x, async () => (await isTilesEnd(x) ? x.reqs.length : 0))
             assert.equal((await getOvers(x)).length, 1, `${name}: 前提為時限到期`)
             assert.ok(x.nReq('/t/') > 0 && (!isHang || x.reqs.some((v) => isHang(new URL(v)))), `${name}: 前提為圖磚已要求`)
             await x.page.waitForTimeout(500)
@@ -582,7 +607,8 @@ describe('e2e-basemaps', function() {
 
     it('BM5c 主要來源之圖磚皆 500 而次要來源之圖磚或圖示檔懸置(畫面不會靜止): 時限到期時為一次失敗, 警告一則, 自動再試而於恢復後顯示', async function() {
         for (let [name, style, isHang] of [['次要來源之圖磚懸置', styleExtra, isE], ['圖示檔懸置', styleSprite, isSprite]]) {
-            let x = await open({ opt: genOpt([vec()]), styles: { '/s': style }, init: [[fastRetry, { limit: 1500 }]], route: async (r, u, y) => isHang(u) || (isTile(u) && y.nReq(URL_STYLE) === 1 && (await fulfillStatus(r, 500), true)) })
+            let x = await open({ opt: genOpt([vec()]), styles: { '/s': style }, init: [[fastRetry, { limit: null }]], route: async (r, u, y) => isHang(u) || (isTile(u) && y.nReq(URL_STYLE) === 1 && (await fulfillStatus(r, 500), true)) })
+            await expire(x, async () => (await isTilesEnd(x) ? x.reqs.length : 0))
             await x.until(x.shown, (v) => v)
             assert.deepEqual([await x.shown(), x.warns(), await getDelays(x), x.nReq(URL_STYLE)], [true, [W_SOURCE], [3000], 2], name)
             await x.ctx.close()
@@ -594,22 +620,19 @@ describe('e2e-basemaps', function() {
         let x = await open({
             opt: genOpt([vec()]),
             styles: { '/s': { ...styleSprite, sources: { v: { ...styleTile.sources.v, tileSize: 128 } } } },
-            init: [[fastRetry, { limit: 5000 }]],
+            init: [[fastRetry, { limit: null }]],
             route: async (r, u) => {
                 if (isTj(u)) await fulfillJson(r, { tilejson: '3.0.0', tiles: ['https://fx.test/t/{z}/{x}/{y}'], minzoom: 0, maxzoom: 14, bounds: [118, 20, 125, 27] })
                 return isTj(u) || isTile(u) || isSprite(u)
             },
         })
-        //於頁面內等有圖磚排隊即移開, 不經測試端輪詢(機器忙時可能晚於時限)
-        let n = await x.page.evaluate(async () => {
-            while (!window.gls().some((v) => v._tiles && v._tiles.length > 16)) await window.wait(20)
-            window.map().setView([-40, -60], 7, { animate: false })
-            return window.__overs.length
-        })
-        assert.equal(n, 0, '前提為移開時時限未到')
-        await x.until(() => getOvers(x), (v) => v.length > 0)
+        //等有圖磚排隊即移開
+        await x.page.waitForFunction(() => window.gls().some((v) => v._tiles && v._tiles.length > 16))
+        await x.page.evaluate(() => window.map().setView([-40, -60], 7, { animate: false }))
+        let isAborted = () => x.page.evaluate(() => window.gls()[0]._tiles.some((v) => v.aborted && v.state === 'loading'))
+        await expire(x, async () => (await isAborted() ? x.reqs.length : 0))
         assert.equal((await getOvers(x)).length, 1, '前提為時限到期')
-        assert.ok(await x.page.evaluate(() => window.gls()[0]._tiles.some((v) => v.aborted && v.state === 'loading')), '前提為有排隊中即中止者')
+        assert.ok(await isAborted(), '前提為有排隊中即中止者')
         await x.page.waitForTimeout(500)
         assert.deepEqual([x.warns(), await getDelays(x), await getLimits(x), await x.shown(), x.nReq(URL_STYLE)], [[], [], [], false, 1])
     })
@@ -621,7 +644,7 @@ describe('e2e-basemaps', function() {
             let x = await open({
                 opt: genOpt([vec()]),
                 styles: { '/s': style },
-                init: [[fastRetry, { limit: 5000 }]],
+                init: [[fastRetry, { limit: null }]],
                 route: async (r, u, y) => {
                     if (isSprite(u)) return true
                     if (isTj(u)) return y.nReq(URL_STYLE) === 1
@@ -635,6 +658,11 @@ describe('e2e-basemaps', function() {
                     return true
                 },
             })
+            //計時中者只有最後開始下載之一檔
+            await expire(x, async () => {
+                let urls = await getLimits(x)
+                return urls.length === 1 && is(new URL(urls[0])) ? x.reqs.length : 0
+            })
             await x.until(x.shown, (v) => v)
             let overs = await getOvers(x)
             assert.ok(overs.length === 1 && is(new URL(overs[0])), `${name}: ${overs}`)
@@ -645,7 +673,7 @@ describe('e2e-basemaps', function() {
 
     it('BM5c 向量圖磚與其字型各慢而單次未逾時限(合計已逾): 不算失敗; 圖磚已到而其字型一直不回應: 滿 30 秒視為失敗, 自動再試而於恢復後顯示', async function() {
         let style = { ...styleVector, glyphs: 'https://fx.test/g/{fontstack}/{range}.pbf', layers: [...styleVector.layers, { 'id': 'txt', 'type': 'symbol', 'source': 'v', 'source-layer': 'a', 'layout': { 'text-field': 'ABC', 'text-font': ['F'], 'symbol-placement': 'point' } }] }
-        for (let [name, ms, limit, want] of [['皆慢', 2500, 4000, [[], 1]], ['字型懸置', 0, 1500, [[W_SOURCE], 2]]]) {
+        for (let [name, ms, limit, want] of [['皆慢', 5000, 9000, [[], 1]], ['字型懸置', 0, null, [[W_SOURCE], 2]]]) { //皆慢者合計10秒而逾時限, 單次則距時限4秒
             let x = await open({
                 opt: genOpt([vec()]),
                 styles: { '/s': style },
@@ -659,7 +687,8 @@ describe('e2e-basemaps', function() {
                     return true
                 },
             })
-            await x.until(x.shown, (v) => v)
+            if (limit === null) await expire(x, () => x.nReq('/g/'))
+            await x.until(x.shown, (v) => v, 60000)
             assert.ok(x.nReq('/g/') > 0, '前提: 有要求字型')
             assert.deepEqual([await x.shown(), x.warns(), x.nReq(URL_STYLE)], [true, ...want], name)
             await x.ctx.close()
@@ -676,22 +705,25 @@ describe('e2e-basemaps', function() {
                 return f(q, o)
             }
         }
+        let nEnd = 0 //已回應之次要來源說明檔
         let x = await open({
             opt: genOpt([vec()]),
             styles: { '/s': style },
-            init: [[fastRetry, { limit: 2500 }], [recFetch]],
+            init: [[fastRetry, { limit: null }], [recFetch]],
             route: async (r, u, y) => {
                 if (isTj(u) && y.nReq(u.href) === 1) return true
                 if (isE(u)) await fulfillTile(r)
                 else if (u.pathname === '/tj2') {
                     await sleep(1000)
                     await fulfillJson(r, { tilejson: '3.0.0', tiles: ['https://fx.test/f/{z}/{x}/{y}.png'], minzoom: 20, maxzoom: 22 }) //目前層級無圖磚, 其後不再有下載
+                    nEnd++
                 }
                 else return false
                 return true
             },
         })
-        await x.until(x.shown, (v) => v, 12000)
+        await expire(x, () => (nEnd > 0 ? x.reqs.length : 0))
+        await x.until(x.shown, (v) => v)
         assert.deepEqual([await x.shown(), x.warns(), await getDelays(x), x.nReq(URL_STYLE)], [true, [W_SOURCE], [3000], 2])
         let rs = await x.page.evaluate(() => window.__fetch)
         assert.ok(rs.filter(([u]) => u.includes('/e/')).length > new Set(rs.map(([u]) => u).filter((u) => u.includes('/e/'))).size, '前提: 次要來源之圖磚於再試時重新要求')
@@ -1274,8 +1306,8 @@ describe('e2e-basemaps', function() {
             res: [200, fresh, pngTile],
         },
     }
-    //對象於前nBad次載入時為失敗之回應; zoom為地圖層級, tj為服務說明檔之其他內容, zMiss以上(含)之圖磚恆為404, tail為圖磚網址之末段, dsf為裝置像素比
-    let openCache = async (target, bad, { delay = 60, limit = 30000, nBad = 1, zoom = 7, tj = { maxzoom: 14 }, zMiss = Infinity, tail = '', dsf = 1 } = {}) => {
+    //對象於前nBad次載入時為失敗之回應; zoom為地圖層級, tj為服務說明檔之其他內容, zMiss以上(含)之圖磚恆為404, tail為圖磚網址之末段, dsf為裝置像素比, id為來源之識別碼
+    let openCache = async (target, bad, { delay = 60, limit = 30000, nBad = 1, zoom = 7, tj = { maxzoom: 14 }, zMiss = Infinity, tail = '', dsf = 1, id = 'v' } = {}) => {
         let bVector = target === '向量圖磚'
         let whole = wholes[target]
         let k0 = bVector ? '圖磚' : whole ? '整檔' : target
@@ -1288,7 +1320,9 @@ describe('e2e-basemaps', function() {
             if (k === k0 && nLoad <= nBad) return bad
             if (k === '樣式檔') {
                 let v = (bVector ? styleVector : styleTile)
-                return json(whole ? whole.style(`${o}/f/${whole.name}`) : { ...v, sources: { v: { ...v.sources.v, url: `${o}/tj` } } }, target === '樣式檔' ? fresh : { 'cache-control': 'no-store' })
+                let s = whole ? whole.style(`${o}/f/${whole.name}`) : { ...v, sources: { v: { ...v.sources.v, url: `${o}/tj` } } }
+                if (id !== 'v') s = { ...s, sources: { [id]: s.sources.v }, layers: s.layers.map((l) => (l.source === 'v' ? { ...l, source: id } : l)) }
+                return json(s, target === '樣式檔' ? fresh : { 'cache-control': 'no-store' })
             }
             if (k === '服務說明檔') return json({ tilejson: '3.0.0', tiles: [`${o}/t/{z}/{x}/{y}${tail}`], minzoom: 0, ...tj })
             if (k === '整檔') return whole.res
@@ -1309,20 +1343,6 @@ describe('e2e-basemaps', function() {
         }
         return x
     }
-    //時限不依時間到期者(limit給null): 等到count所計之下載皆已到達伺服器而不再增加, 才使其到期
-    //以縮短之時限使其到期者, 機器忙時再試後之載入亦會逾時而多一次再試, 偶發轉紅
-    let expire = async (x, count) => {
-        let n = 0
-        let nSame = 0
-        await x.until(() => {
-            let m = count()
-            nSame = m > 0 && m === n ? nSame + 1 : 0
-            n = m
-            return nSame
-        }, (v) => v >= 6)
-        assert.equal(await due(x), 1, '前提: 計時中')
-    }
-
     it('BM14 前提: 瀏覽器會快取帶 max-age 之失敗回應, 照預設再取得者為同一份而不到達伺服器', async function() {
         let x = await openCache('樣式檔', [503, fresh, ''], { delay: null, nBad: Infinity })
         let rs = await x.page.evaluate(async () => {
@@ -1438,6 +1458,18 @@ describe('e2e-basemaps', function() {
                 }
                 await x.until(x.shown, (v) => v, 8000)
                 assert.deepEqual([await x.shown(), x.warns().length], [true, 1], `${target}, ${leave}`)
+                await x.close()
+            }
+        }
+    })
+
+    it('BM14 來源識別碼含點、方括號者(a.b、a[0]): 其資料檔、圖磚之失敗回應可被快取時, 再試亦越過快取而恢復', async function() {
+        for (let id of ['a.b', 'a[0]']) {
+            for (let target of ['GeoJSON來源之資料檔', '圖磚']) {
+                let x = await openCache(target, [503, fresh, ''], { id })
+                await x.until(x.shown, (v) => v)
+                assert.deepEqual([await x.shown(), await getDelays(x), x.warns().length], [true, [3000], 1], `${id} ${target}`)
+                assert.equal(await x.pxWait(700, 100, RGB_TILE), RGB_TILE, `${id} ${target}`)
                 await x.close()
             }
         }

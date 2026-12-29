@@ -20,13 +20,13 @@ export async function initUnitMap(urlCmp = new URL('../../src/components/WLeafle
 
     let opened = new Set()
 
-    //open, 掛載一張地圖; slots(h)回傳各插槽
+    //open, 掛載一張地圖; slots(h)回傳各插槽; more為父元件之其他選項, 其methods有getOpt者以其回傳值為opt(供每次重繪皆給新物件、凍結者等), 其餘給父元件資料內之opt
     let open = async (opt, slots = () => ({}), more = {}) => {
         let vm = new Vue({
             data: () => ({ show: true, ext: '', opt: { panelBaseMaps: { baseMaps: [] }, ...opt } }),
             ...more,
             render(h) {
-                return h('div', this.show ? [h(W, { ref: 'm', props: { opt: this.opt }, scopedSlots: slots.call(this, h) })] : [])
+                return h('div', this.show ? [h(W, { ref: 'm', props: { opt: this.getOpt ? this.getOpt() : this.opt }, scopedSlots: slots.call(this, h) })] : [])
             },
         }).$mount()
         dom.document.body.appendChild(vm.$el)

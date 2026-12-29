@@ -62,7 +62,7 @@ describe('unit-baseMapList', function() {
         let bad = [undefined, null, 5, NaN, true, {}, [], ['a'], () => 1]
         for (let [key, def, goods, bads] of [
             ['name', '', [['甲', '甲']], ['', ...bad]],
-            ['url', '', [['a', 'a']], ['', ...bad]],
+            ['url', '', [['a', 'a'], [' a b\n', 'a b'], ['\ufeffa', 'a'], ['\u3000a', 'a'], ['\u200ba', '\u200ba']], ['', ' ', '\t\n', '\u3000', '\ufeff', ...bad]],
             ['layers', '', [['0', '0']], ['', ...bad]],
             ['colorShade', '', [['dark', 'dark']], ['', ...bad]],
             ['type', '', [['wms', 'wms'], ['style', 'style']], ['', 'WMS', 'tile', ...bad]],
@@ -74,7 +74,7 @@ describe('unit-baseMapList', function() {
             assert.equal(f(Object.create({ [key]: goods[0][0], a: 1 }))[key], def, `${key} 繼承鍵`)
         }
         assert.deepEqual(f(bm('甲', { maxzoom: '17', attribution: 5, abc: { d: 1 } })), norm(bm('甲', { maxzoom: '17', attribution: 5, abc: { d: 1 } })))
-        let give = [null, bm('甲'), bm('乙', { url: 5 }), 'x', { name: '丙' }]
+        let give = [null, bm('甲'), bm('乙', { url: ' ' }), 'x', { name: '丙' }]
         let r = pickBaseMaps({ panelBaseMaps: { baseMaps: give } })
         assert.deepEqual([r.baseMaps.map((v) => v.name), r.bads], [['甲', '乙', '丙'], [2, 4]])
         assert.deepEqual(pickBaseMaps({}, r.baseMaps), { baseMaps: r.baseMaps, bads: null })

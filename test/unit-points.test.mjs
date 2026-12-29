@@ -388,6 +388,70 @@ describe('unit-points', function() {
             await run((opt) => opt.pointSets[0].points.splice(0, 6), [])
         })
 
+        it('PL43 只於最後新增圓點: 不逐點置頂, 沒有他種圖形者只重繪新增者之範圍, 有者重繪一次整張畫布; 次序恆依清單', async function() {
+            let points = Array.from({ length: 300 }, (v, i) => [23 + i / 1000, 121])
+            for (let polylineSets of [[], [{ latLngs: [A, B] }]]) {
+                x = await u.open({ pointSets: [{ points: [{ latLng: D, type: 'icon' }, ...points] }], polylineSets })
+                let ctx = x.map.getRenderer(x.at(points[0]))._ctx
+                let news = []
+                for (let cs of [[[20, 124]], [[20.5, 125], [20.6, 125.1]]]) { //同一輪之重繪範圍併為一個矩形, 故兩點相鄰
+                    ctx.arcs = []
+                    let r = await count(() => x.set((opt) => opt.pointSets[0].points.push(...cs, { latLng: null }, { latLng: C, type: 'icon' })))
+                    news.push(...cs)
+                    let n = polylineSets.length
+                    assert.deepEqual([r.onAdd, r.setLatLng || 0], [cs.length + 1, 0])
+                    assert.ok((r.bringToFront || 0) <= (n ? 1 + cs.length : 0), `置頂 ${r.bringToFront} 次`)
+                    assert.equal(ctx.arcs.length, n ? points.length + news.length : cs.length, '畫出之圓點數')
+                    assert.deepEqual(names(), [...(n ? ['polyline'] : []), ...points.map((v) => v[0]), ...news.map((v) => v[0])])
+                }
+                x.close()
+            }
+            //原只有一個圓點, 且為清單之首
+            x = await u.open({ pointSets: [{ points: [A] }] })
+            let r = await count(() => x.set((opt) => opt.pointSets[0].points.push([20, 124])))
+            assert.deepEqual([r.onAdd, r.bringToFront || 0, names()], [1, 0, [A[0], 20]], '原只有一個圓點')
+        })
+
+        it('PL44 個別加入或置頂置底之圓點於清單之前段、中段、末段, 其上另有他組或使用端自建之圓點者: 其後之次序皆依清單', async function() {
+            let base = [[21, 121], [22, 121], [23, 121], [24, 121]]
+            let own = () => {
+                let l = new (x.at(base[1]).constructor)([10, 120], { radius: 5 })
+                x.map.addLayer(l)
+            }
+            let push = (...cs) => (opt) => opt.pointSets[0].points.push(...cs)
+            for (let [name, acts, f, want] of [
+                ['末段新增兩點', null, push([25, 121], [26, 121]), [21, 22, 23, 24, 25, 26, 31]],
+                ['前段插入', null, (opt) => opt.pointSets[0].points.unshift([20, 121]), [20, 21, 22, 23, 24, 31]],
+                ['中段插入', null, (opt) => opt.pointSets[0].points.splice(2, 0, [20, 121]), [21, 22, 20, 23, 24, 31]],
+                ['末點置底而於其後新增', () => x.at(base[3]).bringToBack(), push([25, 121]), [21, 22, 23, 24, 25, 31]],
+                ['首點置頂而於末段新增', () => x.at(base[0]).bringToFront(), push([25, 121]), [21, 22, 23, 24, 25, 31]],
+                ['全部置底', () => base.forEach((c) => x.at(c).bringToBack()), push([25, 121]), [21, 22, 23, 24, 25, 31]],
+                ['末點自地圖移除', () => x.at(base[3]).remove(), push([25, 121]), [21, 22, 23, 25, 31]],
+                ['末點置頂後自地圖移除', () => x.at(base[3]).bringToFront().remove(), push([25, 121]), [21, 22, 23, 25, 31]],
+                ['首點自地圖移除', () => x.at(base[0]).remove(), push([25, 121]), [22, 23, 24, 25, 31]],
+                ['使用端自建一圓點', own, push([25, 121]), [10, 21, 22, 23, 24, 25, 31]],
+                ['末兩點由無效變為有效, 先後相反', null, async (opt) => {
+                    opt.pointSets[0].points.push({ latLng: null }, { latLng: null })
+                    await x.flush()
+                    x.vm.$set(opt.pointSets[0].points[5], 'latLng', [26, 121])
+                    await x.flush()
+                    x.vm.$set(opt.pointSets[0].points[4], 'latLng', [25, 121])
+                }, [21, 22, 23, 24, 25, 26, 31]],
+            ]) {
+                for (let bAbove of [true, false]) {
+                    x = await u.open({ pointSets: [{ points: [...base] }, ...(bAbove ? [{ points: [[31, 121]] }] : [])] })
+                    if (acts) acts()
+                    await f(x.vm.opt)
+                    await x.flush()
+                    let w = bAbove ? want : want.filter((v) => v !== 31)
+                    assert.deepEqual(names(), w, `${name}${bAbove ? ', 其上有另一組' : ''}`)
+                    await x.set((opt) => opt.pointSets[0].points.push([40, 121]))
+                    assert.deepEqual(names(), [...w.filter((v) => v !== 31), 40, ...(bAbove ? [31] : [])], `${name}: 再新增一點`)
+                    x.close()
+                }
+            }
+        })
+
     })
 
     describe('提示與彈窗', function() {

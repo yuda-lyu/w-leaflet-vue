@@ -1,4 +1,4 @@
-//e2e: 設定、資料集合、面板與地圖移動之行為(規則帳本 rulebook_data.md 與 rulebook_basemap.md B13～B15), 真瀏覽器(無頭)、語意斷言, 無標準圖
+//e2e: 設定、資料集合、面板與地圖移動之行為(規則帳本 rulebook_data.md 與 rulebook_basemap.md B13～B16), 真瀏覽器(無頭)、語意斷言, 無標準圖
 //產物由before自當前src建置於test/_tmp, 不讀./dist; 圖資皆為合成替身, 不連外網, 每案結束時斷言沒有未列於替身之請求
 //操作: 面板、圖徵之點選與移入、拖曳以真滑鼠; 改opt與呼叫公開方法以程式觸發(使用端之用法)
 //環境變數E2E_UMD: 給既有之umd則不建置, 供以改前或刻意改壞之版本重跑同一批案例
@@ -541,6 +541,74 @@ describe('e2e-opts', function() {
                 return [...r, n, window.map().getZoom()]
             })
             assert.deepEqual(n, [1, 1, 9], '縮放之 1 次; 其後於原處再要求')
+        })
+
+        it('OV15 不寫回 opt 者(凍結、模板內之物件字面值)與未宣告 center、zoom 者: 拖曳後其他設定改變或 opt 換成內容相同之新物件, 地圖停在使用者移至之處; 再給其他 center 者到位', async function() {
+            let far = (x, msg) => x.want((c) => window.view(c), (v) => v.still && v.off > 100, C0).then((v) => assert.ok(v.still && Math.abs(v.off - 120) < 8, `${msg} 距起點 ${v.off} px`))
+            //凍結
+            let x = await open()
+            let give = (o) => x.run((o) => {
+                window.vm.opt = Object.freeze(o)
+            }, genOpt(base, { zoom: 8, ...o }))
+            await give()
+            await x.arrive(C0, 8, '凍結, 起點') //等縮放走完才拖曳
+            await x.drag(-120, 0)
+            await x.page.waitForTimeout(300) //逾寫回之100毫秒
+            await far(x, '凍結, 拖曳後')
+            for (let o of [{}, { panelZoom: { show: false } }]) {
+                await give(o)
+                await x.page.waitForTimeout(300)
+                await far(x, '凍結, 換成新物件')
+            }
+            assert.deepEqual(await x.run(() => [window.vm.opt.center, window.vm.opt.zoom]), [C0, 8], '不改寫')
+            await give({ center: FAR })
+            assert.ok(await x.want((c) => window.off(c), (v) => v < 1, FAR) < 1, '凍結, 給其他 center')
+            x.noWarn()
+
+            //模板內之物件字面值: 改opt.k即使父層重繪而給新物件
+            x = await open(null, { opt: null, page: { attrs: `:opt="{ center: opt.c || [23.5, 121.1], zoom: 8, panelZoom: { show: !opt.k }, panelBaseMaps: { baseMaps: [] } }"` } })
+            await x.drag(-120, 0)
+            await x.page.waitForTimeout(300)
+            for (let k of [1, 2]) {
+                await x.run((k) => window.vm.$set(window.vm.opt, 'k', k), k)
+                await x.page.waitForTimeout(300)
+                await far(x, `字面值, 第 ${k} 次重繪`)
+            }
+            await x.run((c) => window.vm.$set(window.vm.opt, 'c', c), FAR)
+            assert.ok(await x.want((c) => window.off(c), (v) => v < 1, FAR) < 1, '字面值, 給其他 center')
+            x.noWarn()
+
+            //未宣告: 父層以監看得知
+            x = await open(null, { opt: { panelBaseMaps: { baseMaps: base } } })
+            await x.run(() => window.watchOpt())
+            await x.drag(-120, 0)
+            let v = await x.want(() => [window.__log.map((v) => v[0]).sort().join(), window.view().offOpt], (v) => v[0] === 'center,zoom' && v[1] < 1)
+            assert.ok(v[0] === 'center,zoom' && v[1] < 1, `未宣告: ${show(v)}`)
+            x.noWarn()
+        })
+
+        it('OV16 按住拖曳途中父層把 opt 換新而 center 為拖曳前之值(如較晚到達之資料更新): 放開後停在使用者移至之處; 給其他 center 者於放開後到位', async function() {
+            let x = await open(genOpt(base, { zoom: 8 }))
+            let give = (o) => x.run((o) => {
+                window.vm.opt = { ...window.vm.opt, ...JSON.parse(JSON.stringify({ center: window.vm.opt.center })), ...o }
+            }, o)
+            for (let o of [{ panelZoom: { show: false } }, { center: FAR }]) {
+                let c0 = await x.run(() => window.vm.opt.center)
+                await x.page.mouse.move(500, 300)
+                await x.page.mouse.down()
+                await x.page.mouse.move(380, 300, { steps: 6 })
+                assert.equal(await x.run(() => window.map().dragging.moving()), true, '前提: 拖曳中')
+                await give(o)
+                await x.page.waitForTimeout(300)
+                assert.ok(await x.run((c) => window.off(c), c0) > 60, '按住期間不移回')
+                await x.page.mouse.up()
+                if (o.center) {
+                    await x.arrive(FAR, 8, '給其他 center')
+                    continue
+                }
+                let v = await x.want((c) => window.view(c), (v) => v.still && v.offOpt < 1 && v.off > 60, c0)
+                assert.ok(v.offOpt < 1 && Math.abs(v.off - 120) < 8, `放開後距起點 ${v.off} px, opt.center 距地圖中心 ${v.offOpt} px`)
+            }
         })
 
         it('OV14 於各種動畫與操作途中卸載: 其後沒有未接住之例外', async function() {
@@ -1790,7 +1858,25 @@ describe('e2e-opts', function() {
             await none({ thresholds: [20], polygonsClipInner: [sq] }, 'thresholds, polygonsClipInner')
         })
 
-        it('ON12 等值線之使用端函數: 圖例文字各欄須為字串或數字, 否則該欄維持原文字; 額外文字無效者為空; 顏色非字串者取預設; 任一函數拋錯者同上並警告一次, 其他圖層照常', async function() {
+        it('ON13 圖例與圖層面板之標題皆以文字顯示, 圖例之說明與額外文字以 HTML 顯示', async function() {
+            let x = await open()
+            await x.run(async (opt) => {
+                opt.contourSets[0].legendTextExtra = () => '<i>註</i>'
+                await window.mount(opt)
+            }, genOpt(base, { contourSets: [{ title: '高<b>程</b>&amp;', legendMsg: '單位<hr>公尺', visible: true, points: grid() }] }))
+            let read = () => {
+                let el = document.querySelector('.clsPanel div[style*="nowrap"]')
+                let n = (s) => el.querySelectorAll(s).length
+                return el && n('tr') > 0 && [el.textContent.includes('高<b>程</b>&amp;'), window.rows()[0][0], n('b'), n('hr'), n('i') === n('tr')]
+            }
+            await x.same(read, [true, '高<b>程</b>&amp;', 0, 1, true])
+            await x.run(() => {
+                window.vm.opt.contourSets[0].title = '改<b>名</b>'
+            })
+            await x.same(() => [...document.querySelectorAll('.clsPanel')].map((el) => el.textContent.split('改<b>名</b>').length - 1).reduce((a, b) => a + b), 2, '兩處之標題')
+        })
+
+        it('ON12 等值線之使用端函數: 圖例文字各欄須為字串或數字, 否則該欄維持原文字; 額外文字無效者為空; 顏色非字串與只有空白者取預設; 任一函數拋錯者同上並警告一次, 其他圖層照常', async function() {
             let x = await open()
             let n = 0
             let call = async (key, name) => {
@@ -1806,6 +1892,7 @@ describe('e2e-opts', function() {
                         未回傳: () => {},
                         回傳null: () => null,
                         回傳文字: () => '文字',
+                        回傳空白: () => ' ',
                         回傳數字: () => 5,
                         拋錯: () => {
                             throw new Error('使用端之錯誤')
@@ -1847,6 +1934,7 @@ describe('e2e-opts', function() {
                 getColor: {
                     正常: fmt((v) => ['red', v.low, '-', v.up, '']),
                     只給一欄: def,
+                    回傳空白: def,
                     回傳數字: def,
                     未回傳: def,
                     回傳null: def,
@@ -2001,6 +2089,29 @@ describe('e2e-opts', function() {
             await x.want(() => document.querySelectorAll('.leaflet-popup').length, (v) => v === 0)
             await x.run(() => document.activeElement.blur())
             await x.want(shown, (v) => v.tips.length === 0)
+        })
+
+        it('OT5 鍵盤焦點於圖標更換前後皆可開關提示: 焦點在圖標上時更換圖標仍保有焦點, 其後失焦關閉、再取得焦點開啟; 彈窗亦可由鍵盤開啟', async function() {
+            let icon = (c) => ({ iconSrc: `data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2230%22 height=%2260%22%3E%3Crect width=%2230%22 height=%2260%22 fill=%22${c}%22/%3E%3C/svg%3E`, iconSize: [30, 60], iconAnchor: [15, 60] })
+            let x = await open(genOpt(base, { pointSets: [circle([{ title: 'a', latLng: A }, { title: 'b', latLng: B }], { title: 's', type: 'icon', ...icon('green') })] }), { page: { inner } })
+            await x.want(() => window.shapes(), (v) => v.marker === 2)
+            let src = () => [...document.querySelectorAll('.leaflet-marker-icon')].map((e) => /fill=%22(\w+)/.exec(e.src)[1])
+            await x.run(() => document.querySelector('.leaflet-marker-icon').focus())
+            await x.want(shown, (v) => v.tips.length === 1)
+            assert.deepEqual(texts(await x.run(shown))[0], ['提示a'], '更換前')
+            for (let c of ['blue', 'red']) {
+                await x.run((o) => Object.assign(window.vm.opt.pointSets[0], o), icon(c))
+                await x.same(src, [c, c], '圖標已更換')
+                assert.equal(await x.run(() => document.activeElement === document.querySelector('.leaflet-marker-icon')), true, '仍保有焦點')
+                await x.page.keyboard.press('Tab')
+                await x.want(shown, (v) => v.tips.length === 1 && v.tips[0].text === '提示b')
+                assert.deepEqual(texts(await x.run(shown))[0], ['提示b'], `${c}: 移至下一個圖標`)
+                await x.page.keyboard.press('Shift+Tab')
+                await x.want(shown, (v) => v.tips.length === 1 && v.tips[0].text === '提示a')
+                assert.deepEqual(texts(await x.run(shown))[0], ['提示a'], `${c}: 移回`)
+            }
+            await x.page.keyboard.press('Enter')
+            assert.deepEqual(texts(await x.want(shown, (v) => v.pops.length === 1))[1], ['彈窗a@s'])
         })
 
         it('OT4 單一集合10萬圓點: 畫得出、可平移縮放, 點選得到該點; 切換折線時不逐點置頂', async function() {
@@ -2169,7 +2280,7 @@ describe('e2e-opts', function() {
                 let els = window.panels()
                 return els.panelLabels && [...els.panelLabels.querySelectorAll('tr')].map((e) => e.cells[0].textContent.trim()).join()
             }
-            for (let [o, want] of [[{}, 'Longitude,Latitude,Zoom'], [{ useItems: ['zoom', 'lat'] }, 'Zoom,Latitude'], [{ useItems: 'zoom' }, 'Longitude,Latitude,Zoom'], [{ useItems: null, lng: null, lat: 5, zoom: undefined, title: {} }, 'Longitude,Latitude,Zoom'], [{ lng: '經度 Longitude', lat: '' }, '經度 Longitude,,Zoom']]) {
+            for (let [o, want] of [[{}, 'Longitude,Latitude,Zoom'], [{ useItems: ['zoom', 'lat'] }, 'Zoom,Latitude'], [{ title: '甲', useItems: ['title', 'style', 'lat', null] }, 'Latitude'], [{ useItems: 'zoom' }, 'Longitude,Latitude,Zoom'], [{ useItems: null, lng: null, lat: 5, zoom: undefined, title: {} }, 'Longitude,Latitude,Zoom'], [{ lng: '經度 Longitude', lat: '' }, '經度 Longitude,,Zoom']]) {
                 await x.mount(full({ panelLabels: o }))
                 await x.same(labels, want, JSON.stringify(o))
             }
@@ -2224,6 +2335,42 @@ describe('e2e-opts', function() {
             })
             await x.same(() => window.rows(), [['乙', false], ['丙', true], ['甲', false]])
             assert.deepEqual(await x.run(() => window.vm.opt.pointSets.map((v) => v.visible !== false)), [false, false, true])
+        })
+
+        it('OP8 底圖面板: 點選後父層只改其他設定者保留所選; 父層重新指派清單(內容同原清單亦然)者以所給為準, 單選鈕與圖磚一致', async function() {
+            let bms = ['a', 'b'].map((name, k) => ras({ name, url: `https://fx.test/r/${name}/{z}/{x}/{y}.png`, visible: k === 0 }))
+            let x = await open(genOpt(bms))
+            let state = () => {
+                let tiles = Object.values(window.map()._layers).filter((l) => l._url).map((l) => l._url.split('/')[4])
+                return [window.radios().filter((v) => v[1]).map((v) => v[0]), tiles]
+            }
+            await x.same(state, [['a'], ['a']], '初始')
+            for (let i = 0; i < 2; i++) {
+                await x.page.locator('.clsPanel input[type=radio]').nth(1).click()
+                await x.same(state, [['b'], ['b']], '點選後')
+                await x.run((v) => window.vm.$set(window.vm.opt.panelBaseMaps, 'position', v), i ? 'topleft' : 'topright')
+                await x.page.waitForTimeout(200)
+                await x.same(state, [['b'], ['b']], '改面板位置')
+                await x.run((v) => {
+                    window.vm.opt.panelBaseMaps.baseMaps = v
+                }, bms)
+                await x.same(state, [['a'], ['a']], '重新指派')
+            }
+        })
+
+        it('OP9 圖層面板: 刪去前一組或於前插入後, 於畫面更新前點舊列, 切換者為所見之該組, 勾選與圖形一致', async function() {
+            let sets = ['甲', '乙', '丙'].map((title, k) => circle(title, { points: [[23 + k * 0.3, 121]] }))
+            for (let [f, want] of [
+                [(v) => v.splice(0, 1), [['乙', false], ['丙', true]]],
+                [(v) => v.unshift({ title: '新', visible: true, points: [[24, 122]] }), [['新', true], ['甲', true], ['乙', false], ['丙', true]]],
+            ]) {
+                let x = await open(genOpt(base, { pointSets: sets }))
+                await x.same(() => window.rows().length, 3)
+                await x.run(`(${f})(window.vm.opt.pointSets); document.querySelectorAll('.clsPanel input[type=checkbox]')[1].click()`)
+                await x.same(() => window.rows(), want)
+                await x.same(() => window.P().pointSets.map((v, k) => [v.title, window.on(`pointSet-${k}-point-0`)]), want, '圖形')
+                await x.ctx.close()
+            }
         })
 
         it('OP5 底圖面板: 同名者只選被點之一個; 初始多個 visible 者兩層皆畫而單選鈕選最後一個, 不改寫 opt, 點選後只留一個', async function() {
@@ -2527,6 +2674,26 @@ describe('e2e-opts', function() {
             assert.deepEqual([await real(), await hs()], [0, []], '初始為 0')
             await x.run(() => document.querySelector('#hide').remove())
             assert.ok(await last('出現') > 0)
+        })
+
+        it('OB7 網址頭尾之空白(含全形空白、BOM)於載入前去除: 底圖、影像、圖標、羅盤; 只有空白之底圖網址視為無效而警告', async function() {
+            let svg = (c) => `data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2230%22 height=%2230%22%3E%3Crect width=%2230%22 height=%2230%22 fill=%22${c}%22/%3E%3C/svg%3E`
+            let pad = (v) => `\ufeff \u3000${v} \n`
+            let url = 'https://fx.test/r/a/{z}/{x}/{y}.png'
+            let x = await open(genOpt([ras({ name: '甲', url: pad(url), visible: true }), ras({ name: '乙', url: ' \ufeff' })], {
+                imageSets: [{ title: '影像', visible: true, image: { url: pad(svg('red')), latMin: 23, latMax: 24, lngMin: 120, lngMax: 121 } }],
+                pointSets: [{ title: '點', visible: true, type: 'icon', iconSrc: pad(svg('blue')), iconSize: [30, 30], iconAnchor: [15, 15], points: [[23, 121.5]] }],
+                panelCompassRose: { show: true, iconSrc: pad(svg('green')) },
+            }))
+            await x.same(() => ({
+                tile: Object.values(window.map()._layers).filter((l) => l._url && l.getTileSize).map((l) => l._url),
+                image: document.querySelector('.leaflet-image-layer')?.getAttribute('src'),
+                icon: document.querySelector('.leaflet-marker-icon')?.getAttribute('src'),
+                rose: document.querySelector('.clsPanel img')?.getAttribute('src'),
+            }), { tile: [url], image: svg('red'), icon: svg('blue'), rose: svg('green') })
+            assert.ok(await x.until(() => x.nReq('https://fx.test/r/a/'), (n) => n > 0) > 0, '圖磚已要求')
+            assert.deepEqual(x.reqs.filter((v) => !v.startsWith('https://fx.test/r/')), [], '只有空白之網址不得發出請求')
+            assert.deepEqual(x.warns(), ['[w-leaflet-vue] invalid panelBaseMaps.baseMaps[1].url: must be a non-empty string, no layer is created for this base map'])
         })
 
         it('OB6 底圖各欄位無效者取預設: 網址無效者保留面板列而不建立圖層, 並以其於所給清單之序號警告一次, 其他底圖、圖層與面板照常; 面板之選取與圖層之顯示一致; 不改寫 opt', async function() {

@@ -1,7 +1,7 @@
 import isarr from 'wsemi/src/isarr.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
-import isestr from 'wsemi/src/isestr.mjs'
 import uiRes from '../uiRes.mjs'
+import { isNotBlank } from './textOpts.mjs'
 
 
 //點圖標之讀取與合併(內部用, 不用JSDoc以免被併入對外文件)
@@ -9,7 +9,7 @@ import uiRes from '../uiRes.mjs'
 
 //各鍵之判準, 任一元素無效即整個陣列視為未給; 尺寸與定位須恰為2個元素, 彈窗與提示之錨點取前2個元素
 let checks = {
-    iconSrc: isestr,
+    iconSrc: isNotBlank,
     iconSize: (v) => isarr(v) && v.length === 2 && isenum(v[0], { gt: 0 }) && isenum(v[1], { gt: 0 }),
     iconAnchor: (v) => isarr(v) && v.length === 2 && isenum(v[0]) && isenum(v[1]),
     popupAnchor: (v) => isarr(v) && isenum(v[0]) && isenum(v[1]),
@@ -17,14 +17,14 @@ let checks = {
 }
 
 
-//由集合或點之讀取器取得有效之圖標鍵, 數字字串轉為數字; 皆無效或未給者回傳null
+//由集合或點之讀取器取得有效之圖標鍵, 數字字串轉為數字, 網址去除頭尾空白; 皆無效或未給者回傳null
 function readIcon(rd) {
     let r = null
     for (let key of Object.keys(checks)) {
         let v = rd(key, null, checks[key])
         if (v !== null) {
             r = r || {}
-            r[key] = isarr(v) ? [Number(v[0]), Number(v[1])] : v
+            r[key] = isarr(v) ? [Number(v[0]), Number(v[1])] : v.trim()
         }
     }
     return r

@@ -39,25 +39,54 @@ function isNone(v) {
 }
 
 
-//可否再進入一層: 循環引用(祖先含自己)或已達上限者不可
-function canNest(v, parents) {
-    return parents.length < depthMax && !parents.includes(v)
+//各函數以下回傳其內之巢狀層數(沒有清單者為0), 無效為-1
+//ctx: parents為祖先之FeatureCollection與GeometryCollection; features、geometries各為已驗過之清單與其層數, 多處引用同一物件者只走訪一次
+
+
+function newCtx(parents = new Set()) {
+    return { parents, features: new Map(), geometries: new Map() }
 }
 
 
-//parents為祖先之FeatureCollection與GeometryCollection
-function isGeometry(v, parents) {
-    if (!isobj(v)) {
-        return false
+//清單, key為其元素所在之鍵, 亦為該物件之身分: 循環引用(祖先含自己)或逾上限者無效
+//兼具兩種清單者, 其元素另行記錄: 其外已驗過者可能以另一身分包含該物件
+function getListDepth(v, key, ctx, getDepth) {
+    let { parents } = ctx
+    if (parents.has(v)) {
+        return -1
     }
-    if (v.type === 'Point') {
-        return isPosition(v.coordinates)
+    let n = ctx[key].get(v)
+    if (n === undefined) {
+        if (parents.size >= depthMax || !isarr(v[key])) {
+            return -1
+        }
+        let sub = v.features && v.geometries ? newCtx(parents) : ctx
+        parents.add(v)
+        n = 1
+        let b = v[key].every((t) => {
+            let m = getDepth(t, sub)
+            n = Math.max(n, m + 1)
+            return m >= 0
+        })
+        parents.delete(v)
+        if (!b) {
+            return -1
+        }
+        ctx[key].set(v, n)
+    }
+    return parents.size + n <= depthMax ? n : -1
+}
+
+
+function getGeometryDepth(v, ctx) {
+    if (!isobj(v)) {
+        return -1
     }
     if (v.type === 'GeometryCollection') {
-        let ps = [...parents, v]
-        return canNest(v, parents) && isarr(v.geometries) && v.geometries.every((g) => isNone(g) || isGeometry(g, ps))
+        return getListDepth(v, 'geometries', ctx, (g, c) => (isNone(g) ? 0 : getGeometryDepth(g, c)))
     }
-    return levels.has(v.type) && isCoordinates(v.coordinates, levels.get(v.type))
+    let b = v.type === 'Point' ? isPosition(v.coordinates) : levels.has(v.type) && isCoordinates(v.coordinates, levels.get(v.type))
+    return b ? 0 : -1
 }
 
 
@@ -73,19 +102,23 @@ function isNoneFeature(f) {
 }
 
 
-//是否可交Leaflet繪製
-function isGeojson(v, parents = []) {
+function getGeojsonDepth(v, ctx) {
     if (!isobj(v)) {
-        return false
+        return -1
     }
     if (v.features) {
-        let ps = [...parents, v]
-        return canNest(v, parents) && isarr(v.features) && v.features.every((f) => isobj(f) && (isNoneFeature(f) || isGeojson(f, ps)))
+        return getListDepth(v, 'features', ctx, (f, c) => (isobj(f) && isNoneFeature(f) ? 0 : getGeojsonDepth(f, c)))
     }
     if (v.type === 'Feature') {
-        return isNone(v.geometry) || isGeometry(v.geometry, parents)
+        return isNone(v.geometry) ? 0 : getGeometryDepth(v.geometry, ctx)
     }
-    return isGeometry(v, parents)
+    return getGeometryDepth(v, ctx)
+}
+
+
+//是否可交Leaflet繪製
+function isGeojson(v) {
+    return getGeojsonDepth(v, newCtx()) >= 0
 }
 
 

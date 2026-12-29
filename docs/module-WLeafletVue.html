@@ -77,25 +77,25 @@
         <td>Object</td>
         <td>-</td>
         <td><b>Yes</b></td>
-        <td>輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給</td>
+        <td>輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給；顏色之鍵只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色；網址之鍵(底圖與影像之url、各圖標來源)去除頭尾空白後使用，只有空白者視為無效</td>
     </tr><tr>
         <td><code>opt.center</code></td>
         <td>Array</td>
         <td><code>[23.5, 121.1]</code></td>
         <td>No</td>
-        <td>輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵，預設[23.5, 121.1]</td>
+        <td>輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵；opt不可寫入(如凍結)者不寫回亦不拋錯，地圖停在使用者移至之處，其後給予與上次不同之中心才移動，預設[23.5, 121.1]</td>
     </tr><tr>
         <td><code>opt.zoom</code></td>
         <td>Number</td>
         <td><code>7</code></td>
         <td>No</td>
-        <td>輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，預設7</td>
+        <td>輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，opt不可寫入者同center，預設7</td>
     </tr><tr>
         <td><code>opt.panelBackgroundColor</code></td>
-        <td>Object</td>
+        <td>String</td>
         <td><code>'rgba(255,255,255,0.95)'</code></td>
         <td>No</td>
-        <td>輸入各顯示資訊區背景顏色字串，預設'rgba(255,255,255,0.95)'</td>
+        <td>輸入各顯示資訊區背景顏色字串，未給、不是字串或只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色，預設'rgba(255,255,255,0.95)'</td>
     </tr><tr>
         <td><code>opt.panelBaseMaps.show</code></td>
         <td>Boolean</td>
@@ -107,7 +107,7 @@
         <td>Array</td>
         <td><code>詳見程式碼</code></td>
         <td>No</td>
-        <td>輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上</td>
+        <td>輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。使用者於面板之改選不寫回此鍵，其後清單內容不變者保留其改選，內容有變者以所給之visible為準；清單內容不變而要回到所給之visible者，於父層之data指派新的陣列即可，於模板或computed內產生者、凍結者則無法與一般重繪分辨，須改變其內容。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上</td>
     </tr><tr>
         <td><code>opt.panelBaseMaps.baseMaps[i].name</code></td>
         <td>String</td>
@@ -149,7 +149,7 @@
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，預設''</td>
+        <td>輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，多個底圖皆顯示時取其中有給者之最後一個(疊於最上層者)，預設''</td>
     </tr><tr>
         <td><code>opt.panelBaseMaps.baseMaps[i].maxzoom</code></td>
         <td>Number</td>
@@ -239,7 +239,7 @@
         <td>Array</td>
         <td><code>['lng','lat','zoom']</code></td>
         <td>No</td>
-        <td>輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，預設['lng','lat','zoom']</td>
+        <td>輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，其他元素略過，預設['lng','lat','zoom']</td>
     </tr><tr>
         <td><code>opt.panelLabels.width</code></td>
         <td>Number</td>
@@ -305,7 +305,7 @@
         <td>String</td>
         <td><code>null</code></td>
         <td>No</td>
-        <td>輸入玫瑰羅盤圖標來源字串，若有則直接使用，若為null，此時withPanel為true時使用iconSrcDark，若withPanel為false，再自動依照底圖colorShade決定，colorShade為空字串或'light'時使用iconSrcDark，若為'dark'則使用iconSrcLight。預設null</td>
+        <td>輸入玫瑰羅盤圖標來源字串，若有則直接使用，若為null，此時withPanel為true時使用iconSrcDark，若withPanel為false，再自動依照顯示中最上層之底圖colorShade決定，colorShade為空字串或'light'時使用iconSrcDark，若為'dark'則使用iconSrcLight。預設null</td>
     </tr><tr>
         <td><code>opt.panelZoom.show</code></td>
         <td>Boolean</td>
@@ -833,7 +833,7 @@
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，預設為''</td>
+        <td>輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，皆以文字顯示，預設為''</td>
     </tr><tr>
         <td><code>opt.contourSets[i].msg</code></td>
         <td>String</td>
@@ -911,19 +911,19 @@
         <td>function</td>
         <td><code>null</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之文字、html內容或數字，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null</td>
+        <td>輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之html內容或數字，外來文字須先跳脫，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null</td>
     </tr><tr>
         <td><code>opt.contourSets[i].legendTextExtra</code></td>
         <td>function</td>
         <td><code>null</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳文字、html內容或數字，其餘與拋錯者(另於主控台警告)不顯示，預設null</td>
+        <td>輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳html內容或數字，外來文字須先跳脫，其餘與拋錯者(另於主控台警告)不顯示，預設null</td>
     </tr><tr>
         <td><code>opt.contourSets[i].legendMsg</code></td>
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合於圖例標題下之說明文字或html內容字串，預設''</td>
+        <td>輸入第i個等值線集合於圖例標題下之說明字串，以HTML顯示，外來文字須先跳脫，預設''</td>
     </tr><tr>
         <td><code>opt.contourSets[i].polygonClipOuter</code></td>
         <td>Array</td>
@@ -1061,25 +1061,25 @@
         <td>Object</td>
         <td>-</td>
         <td><b>Yes</b></td>
-        <td>輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給</td>
+        <td>輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給；顏色之鍵只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色；網址之鍵(底圖與影像之url、各圖標來源)去除頭尾空白後使用，只有空白者視為無效</td>
     </tr><tr>
         <td><code>opt.center</code></td>
         <td>Array</td>
         <td><code>[23.5, 121.1]</code></td>
         <td>No</td>
-        <td>輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵，預設[23.5, 121.1]</td>
+        <td>輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵；opt不可寫入(如凍結)者不寫回亦不拋錯，地圖停在使用者移至之處，其後給予與上次不同之中心才移動，預設[23.5, 121.1]</td>
     </tr><tr>
         <td><code>opt.zoom</code></td>
         <td>Number</td>
         <td><code>7</code></td>
         <td>No</td>
-        <td>輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，預設7</td>
+        <td>輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，opt不可寫入者同center，預設7</td>
     </tr><tr>
         <td><code>opt.panelBackgroundColor</code></td>
-        <td>Object</td>
+        <td>String</td>
         <td><code>'rgba(255,255,255,0.95)'</code></td>
         <td>No</td>
-        <td>輸入各顯示資訊區背景顏色字串，預設'rgba(255,255,255,0.95)'</td>
+        <td>輸入各顯示資訊區背景顏色字串，未給、不是字串或只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色，預設'rgba(255,255,255,0.95)'</td>
     </tr><tr>
         <td><code>opt.panelBaseMaps.show</code></td>
         <td>Boolean</td>
@@ -1091,7 +1091,7 @@
         <td>Array</td>
         <td><code>詳見程式碼</code></td>
         <td>No</td>
-        <td>輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上</td>
+        <td>輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。使用者於面板之改選不寫回此鍵，其後清單內容不變者保留其改選，內容有變者以所給之visible為準；清單內容不變而要回到所給之visible者，於父層之data指派新的陣列即可，於模板或computed內產生者、凍結者則無法與一般重繪分辨，須改變其內容。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上</td>
     </tr><tr>
         <td><code>opt.panelBaseMaps.baseMaps[i].name</code></td>
         <td>String</td>
@@ -1133,7 +1133,7 @@
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，預設''</td>
+        <td>輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，多個底圖皆顯示時取其中有給者之最後一個(疊於最上層者)，預設''</td>
     </tr><tr>
         <td><code>opt.panelBaseMaps.baseMaps[i].maxzoom</code></td>
         <td>Number</td>
@@ -1223,7 +1223,7 @@
         <td>Array</td>
         <td><code>['lng','lat','zoom']</code></td>
         <td>No</td>
-        <td>輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，預設['lng','lat','zoom']</td>
+        <td>輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，其他元素略過，預設['lng','lat','zoom']</td>
     </tr><tr>
         <td><code>opt.panelLabels.width</code></td>
         <td>Number</td>
@@ -1289,7 +1289,7 @@
         <td>String</td>
         <td><code>null</code></td>
         <td>No</td>
-        <td>輸入玫瑰羅盤圖標來源字串，若有則直接使用，若為null，此時withPanel為true時使用iconSrcDark，若withPanel為false，再自動依照底圖colorShade決定，colorShade為空字串或'light'時使用iconSrcDark，若為'dark'則使用iconSrcLight。預設null</td>
+        <td>輸入玫瑰羅盤圖標來源字串，若有則直接使用，若為null，此時withPanel為true時使用iconSrcDark，若withPanel為false，再自動依照顯示中最上層之底圖colorShade決定，colorShade為空字串或'light'時使用iconSrcDark，若為'dark'則使用iconSrcLight。預設null</td>
     </tr><tr>
         <td><code>opt.panelZoom.show</code></td>
         <td>Boolean</td>
@@ -1817,7 +1817,7 @@
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，預設為''</td>
+        <td>輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，皆以文字顯示，預設為''</td>
     </tr><tr>
         <td><code>opt.contourSets[i].msg</code></td>
         <td>String</td>
@@ -1895,19 +1895,19 @@
         <td>function</td>
         <td><code>null</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之文字、html內容或數字，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null</td>
+        <td>輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之html內容或數字，外來文字須先跳脫，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null</td>
     </tr><tr>
         <td><code>opt.contourSets[i].legendTextExtra</code></td>
         <td>function</td>
         <td><code>null</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳文字、html內容或數字，其餘與拋錯者(另於主控台警告)不顯示，預設null</td>
+        <td>輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳html內容或數字，外來文字須先跳脫，其餘與拋錯者(另於主控台警告)不顯示，預設null</td>
     </tr><tr>
         <td><code>opt.contourSets[i].legendMsg</code></td>
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入第i個等值線集合於圖例標題下之說明文字或html內容字串，預設''</td>
+        <td>輸入第i個等值線集合於圖例標題下之說明字串，以HTML顯示，外來文字須先跳脫，預設''</td>
     </tr><tr>
         <td><code>opt.contourSets[i].polygonClipOuter</code></td>
         <td>Array</td>
@@ -2117,7 +2117,7 @@
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 13:35:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 14:32:07 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

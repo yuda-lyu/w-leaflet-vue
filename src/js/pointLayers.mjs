@@ -1,6 +1,9 @@
 import each from 'lodash-es/each.js'
+import every from 'lodash-es/every.js'
+import filter from 'lodash-es/filter.js'
 import find from 'lodash-es/find.js'
 import findLast from 'lodash-es/findLast.js'
+import findLastIndex from 'lodash-es/findLastIndex.js'
 import get from 'lodash-es/get.js'
 import cloneDeep from 'lodash-es/cloneDeep.js'
 import isEqual from 'lodash-es/isEqual.js'
@@ -141,15 +144,17 @@ function createPointLayers({ map, onClick, createContent }) {
     let layerById = null //id與圖層之對照表, 查詢時才建立
     let first = null //清單次序之首末圓點
     let last = null
-    let sorted = false //圓點於畫布上是否為連續一段且依清單次序
+    let moved = new Set() //上次依清單排序後, 個別加入地圖或置頂置底之圓點; 其餘於畫布上為連續一段且依清單次序
     let shown = false //集合是否顯示
     let cleared = false
     let contents = { tooltip: new Map(), popup: new Map() } //開啟中之內容, 鍵為圖層
     let waits = new Set() //拖曳地圖途中移入而待其結束後開啟提示之圖層
 
-    let onRestack = () => {
-        sorted = false
+    let onRestack = function() {
+        moved.add(this)
     }
+
+    let isCircle = (layer) => Boolean(layer) && !layer.isIcon
 
     //isShown, 移除途中之圖層仍有_map, 故以地圖之清單為準
     let isShown = (layer) => shown && map.hasLayer(layer)
@@ -384,7 +389,6 @@ function createPointLayers({ map, onClick, createContent }) {
             return layer
         })
         layerById = null
-        let isCircle = (layer) => layer && !layer.isIcon
         first = find(layers, isCircle) || null
         last = findLast(layers, isCircle) || null
     }
@@ -455,21 +459,46 @@ function createPointLayers({ map, onClick, createContent }) {
         ])
     }
 
-    //bringToFront, 依清單次序移到最上; 新加入地圖或曾被單獨置頂置底者逐點處理一次, 其後整段移動
+    //bringToFront, 依清單次序移到最上; 個別加入地圖或置頂置底者皆在清單末段(如只於最後新增點)時, 其前者整段移動, 否則逐點處理一次
     let bringToFront = () => {
         if (first === null || !map.hasLayer(group)) {
             return
         }
-        if (sorted && first._order && last._order) {
-            raiseRun(first, last)
-            return
+
+        //end, news, 清單末段之個別加入者, 與其前之最後一個圓點
+        let end = last
+        let news = []
+        if (moved.size > 0) {
+            let k = findLastIndex(layers, (layer) => isCircle(layer) && !moved.has(layer))
+            end = k < 0 ? null : layers[k]
+            news = filter(layers.slice(k + 1), isCircle)
         }
-        each(layers, (layer) => {
-            if (layer && !layer.isIcon) {
-                layer.bringToFront()
+
+        if (end && news.length === moved.size && first._order && end._order) {
+
+            //已依序在最上者不動, 只重繪新加入者之範圍; 否則重繪整張畫布
+            let order = end._order
+            let b = every(news, (layer) => {
+                order = order.next
+                return order !== null && order.layer === layer
+            })
+            if (!b || order.next !== null) {
+                raiseRun(first, end)
+                each(news, (layer) => {
+                    layer.bringToFront()
+                })
             }
-        })
-        sorted = true
+
+        }
+        else {
+            each(layers, (layer) => {
+                if (isCircle(layer)) {
+                    layer.bringToFront()
+                }
+            })
+        }
+        moved.clear()
+
     }
 
     //getById, id重複者取第一個
@@ -529,6 +558,7 @@ function createPointLayers({ map, onClick, createContent }) {
         layers = []
         layerById = null
         first = null
+        moved.clear()
         waits.clear()
         map.off('moveend', showWaits)
         guard(map, [() => group.remove(), settle])

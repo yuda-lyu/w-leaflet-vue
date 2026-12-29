@@ -201,7 +201,7 @@
                                     <div style="padding:4px 6px;">
 
                                         <div style="margin-bottom:5px;">
-                                            <div style="text-align:center;" v-html="contourSet.title"></div>
+                                            <div style="text-align:center;">{{contourSet.title}}</div>
                                             <div style="font-size:0.85rem; text-align:center;" v-html="contourSet.legendMsg"></div>
                                         </div>
 
@@ -320,7 +320,7 @@
                 v-for="(imageSet,kimageSet) in imageSets"
             >
                 <l-image-overlay
-                    :url="imageSet.image.url"
+                    :url="imageSet.useUrl"
                     :bounds="imageSet.bounds"
                     v-if="imageSet.bounds"
                 ></l-image-overlay>
@@ -532,8 +532,10 @@ import each from 'lodash-es/each.js'
 import size from 'lodash-es/size.js'
 import omit from 'lodash-es/omit.js'
 import find from 'lodash-es/find.js'
+import findLast from 'lodash-es/findLast.js'
 import flatMap from 'lodash-es/flatMap.js'
 import has from 'lodash-es/has.js'
+import includes from 'lodash-es/includes.js'
 import join from 'lodash-es/join.js'
 import keys from 'lodash-es/keys.js'
 import pick from 'lodash-es/pick.js'
@@ -577,7 +579,8 @@ import { descLatLng, needLatLng, toLatLng } from '../js/latLng.mjs'
 import createMapMover from '../js/mapMover.mjs'
 import readPanel from '../js/panelOpts.mjs'
 import raisePaths from '../js/raisePaths.mjs'
-import { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, copyPointSets, normPointSet, normPoint } from '../js/setOpts.mjs'
+import { visibleDef, contourKeys, getSets, findSet, canWrite, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, copyPointSets, normPointSet, normPoint } from '../js/setOpts.mjs'
+import { isNotBlank } from '../js/textOpts.mjs'
 import createVectorLayer from '../js/vectorLayer.mjs'
 
 
@@ -617,19 +620,19 @@ function isText(v) {
 
 
 /**
- * @vue-prop {Object} opt 輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給
- * @vue-prop {Array} [opt.center=[23.5, 121.1]] 輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵，預設[23.5, 121.1]
- * @vue-prop {Number} [opt.zoom=7] 輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，預設7
- * @vue-prop {Object} [opt.panelBackgroundColor='rgba(255,255,255,0.95)'] 輸入各顯示資訊區背景顏色字串，預設'rgba(255,255,255,0.95)'
+ * @vue-prop {Object} opt 輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給；顏色之鍵只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色；網址之鍵(底圖與影像之url、各圖標來源)去除頭尾空白後使用，只有空白者視為無效
+ * @vue-prop {Array} [opt.center=[23.5, 121.1]] 輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵；opt不可寫入(如凍結)者不寫回亦不拋錯，地圖停在使用者移至之處，其後給予與上次不同之中心才移動，預設[23.5, 121.1]
+ * @vue-prop {Number} [opt.zoom=7] 輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，opt不可寫入者同center，預設7
+ * @vue-prop {String} [opt.panelBackgroundColor='rgba(255,255,255,0.95)'] 輸入各顯示資訊區背景顏色字串，未給、不是字串或只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色，預設'rgba(255,255,255,0.95)'
  * @vue-prop {Boolean} [opt.panelBaseMaps.show=true] 輸入是否顯示底圖選擇區布林值，預設true
- * @vue-prop {Array} [opt.panelBaseMaps.baseMaps=詳見程式碼] 輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上
+ * @vue-prop {Array} [opt.panelBaseMaps.baseMaps=詳見程式碼] 輸入底圖選擇清單陣列，各元素為底圖設定物件(欄位見下)，面板內為單選，多個底圖之visible皆為true時皆會顯示，而面板選取其中最後一個(疊於最上層者)。給空陣列代表不用底圖，此時不顯示底圖選擇區，亦不請求任何底圖資源；未給或非陣列則沿用現行清單(含空清單)，首次為預設清單；元素不是物件者略過。使用者於面板之改選不寫回此鍵，其後清單內容不變者保留其改選，內容有變者以所給之visible為準；清單內容不變而要回到所給之visible者，於父層之data指派新的陣列即可，於模板或computed內產生者、凍結者則無法與一般重繪分辨，須改變其內容。預設值詳見程式碼的defBaseMaps(免金鑰之公開服務，預設顯示OpenFreeMap(淺灰)；需權杖之服務由使用端自行申請並給網址)。各底圖與WMS依清單順序疊放，排在後面者在上，故WMS疊加層須排在底圖之後，資料圖層恆在其上
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].name=''] 輸入第i個底圖的名稱字串，供面板清單顯示，預設''
  * @vue-prop {String} opt.panelBaseMaps.baseMaps[i].url 輸入第i個底圖的連結字串，未給或非有效字串則不顯示該底圖而保留其面板列，並於主控台警告，不影響其他底圖；依type而異：未給type為圖磚網址樣板，支援{s}、{z}、{x}、{y}；'wms'為服務端點；'style'為MapLibre樣式檔(style JSON)網址
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].type=''] 輸入第i個底圖的來源類型字串，未給代表圖磚，可為'wms'、'style'。'style'為向量底圖，需瀏覽器支援WebGL2，來源標示由服務帶入，attribution與maxzoom不生效，樣式內之球面投影、地形、天空與視角不套用；無法顯示時console.warn一則而資料圖層與面板照常可用，樣式檔或主要來源無法取得者(含單次下載滿30秒未完成)於3、10、30秒後各自動再試一次，其後於移動地圖(距上次嘗試滿30秒)時再試，尚未顯示成功者亦可再次點選該底圖立即重試。預設''
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].layers=''] 輸入第i個底圖(type為'wms')的圖層名稱字串，預設''
  * @vue-prop {Boolean} [opt.panelBaseMaps.baseMaps[i].visible=false] 輸入是否顯示第i個底圖布林值，未顯示者不下載圖資，預設false
  * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].opacity=1] 輸入第i個底圖的透明度數字，須介於0至1，預設1
- * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].colorShade=''] 輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，預設''
+ * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].colorShade=''] 輸入第i個底圖的色調字串，可為'light'、'dark'，供自動選用玫瑰羅盤圖標之深淺，多個底圖皆顯示時取其中有給者之最後一個(疊於最上層者)，預設''
  * @vue-prop {Number} [opt.panelBaseMaps.baseMaps[i].maxzoom=null] 輸入第i個底圖(圖磚與WMS)服務之最大圖磚層級數字，地圖層級超出時以該級圖磚放大顯示，可給大於等於0之數字或數字字串，小數無條件捨去，其餘視為未給，預設null
  * @vue-prop {String} [opt.panelBaseMaps.baseMaps[i].attribution=null] 輸入第i個底圖(圖磚與WMS)的來源標示字串，可含HTML(顯示前會去除腳本等不安全內容，內容須由使用端自行確認來源)，該底圖顯示時列於地圖左下角，非有效字串視為未給，預設null
  * @vue-prop {String} [opt.panelBaseMaps.position='topleft'] 輸入底圖選擇區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'topleft'
@@ -644,7 +647,7 @@ function isText(v) {
  * @vue-prop {String} [opt.panelLabels.lng='Longitude'] 輸入地圖資訊區內標注經度字串，預設'Longitude'
  * @vue-prop {String} [opt.panelLabels.lat='Latitude'] 輸入地圖資訊區內標注緯度字串，預設'Latitude'
  * @vue-prop {String} [opt.panelLabels.zoom='Zoom'] 輸入地圖資訊區內標注顯示層級字串，預設'Zoom'
- * @vue-prop {Array} [opt.panelLabels.useItems=['lng','lat','zoom']] 輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，預設['lng','lat','zoom']
+ * @vue-prop {Array} [opt.panelLabels.useItems=['lng','lat','zoom']] 輸入地圖資訊區內呈現項目陣列，各元素給字串，'lng'代表經度，'lat'代表緯度，'zoom'代表顯示層級，其他元素略過，預設['lng','lat','zoom']
  * @vue-prop {Number} [opt.panelLabels.width=null] 輸入地圖資訊區寬度數字，須大於等於0，單位px，預設null
  * @vue-prop {Number} [opt.panelLabels.maxWidth=null] 輸入地圖資訊區最大寬度數字，須大於等於0，單位px，預設null
  * @vue-prop {Number} [opt.panelLabels.height=null] 輸入地圖資訊區高度數字，須大於等於0，單位px，預設null
@@ -655,7 +658,7 @@ function isText(v) {
  * @vue-prop {Boolean} [opt.panelCompassRose.withPanel=false] 輸入是否顯示玫瑰羅盤區底部面板布林值，預設false
  * @vue-prop {String} [opt.panelCompassRose.iconSrcLight=詳見程式碼] 輸入淺色系玫瑰羅盤圖標來源字串，可使用base64格式或網址，預設值詳見程式碼
  * @vue-prop {String} [opt.panelCompassRose.iconSrcDark=詳見程式碼] 輸入深色係玫瑰羅盤圖標來源字串，可使用base64格式或網址，預設值詳見程式碼
- * @vue-prop {String} [opt.panelCompassRose.iconSrc=null] 輸入玫瑰羅盤圖標來源字串，若有則直接使用，若為null，此時withPanel為true時使用iconSrcDark，若withPanel為false，再自動依照底圖colorShade決定，colorShade為空字串或'light'時使用iconSrcDark，若為'dark'則使用iconSrcLight。預設null
+ * @vue-prop {String} [opt.panelCompassRose.iconSrc=null] 輸入玫瑰羅盤圖標來源字串，若有則直接使用，若為null，此時withPanel為true時使用iconSrcDark，若withPanel為false，再自動依照顯示中最上層之底圖colorShade決定，colorShade為空字串或'light'時使用iconSrcDark，若為'dark'則使用iconSrcLight。預設null
  * @vue-prop {Boolean} [opt.panelZoom.show=true] 輸入是否顯示縮放按鈕區布林值，預設true
  * @vue-prop {String} [opt.panelZoom.position='bottomleft'] 輸入縮放按鈕區位置字串，可選'topleft'、'topright'、'bottomleft'、'bottomright'，預設'bottomleft'
  * @vue-prop {Boolean} [opt.panelScale.show=true] 輸入是否顯示比例尺區布林值，預設true
@@ -743,7 +746,7 @@ function isText(v) {
  * @vue-prop {Function} [opt.geojsonSetsClick=function(){}] 輸入全域geojson集合的click呼叫函數，可給予函數接收點擊事件，預設為function(){}
  * @vue-prop {Boolean} [opt.geojsonSets[i].visible=true] 輸入是否顯示第i個geojson集合布林值，預設為true
  * @vue-prop {Array} [opt.contourSets=[]] 輸入等值線集合陣列，各元素為物件，預設[]
- * @vue-prop {String} [opt.contourSets[i].title=''] 輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，預設為''
+ * @vue-prop {String} [opt.contourSets[i].title=''] 輸入第i個等值線集合的標題字串，顯示於圖層顯隱切換區與圖例，皆以文字顯示，預設為''
  * @vue-prop {String} [opt.contourSets[i].msg=''] 輸入第i個等值線集合的說明字串，預設為''
  * @vue-prop {Number} [opt.contourSets[i].order=null] 輸入第i個等值線集合的排序用數字，可為負值與小數，圖層顯隱切換區內有給者由小至大排在未給者之前，預設null
  * @vue-prop {Object} [opt.contourSets[i].gradient=詳見程式碼] 輸入第i個等值線集合的色階(color map)設定物件，鍵範圍0至1，值為對應之顏色(具名色、#rrggbb、rgb、rgba、hsl等)，於各鍵之間則採用內插取色，首末兩鍵之外取該鍵之顏色；任一鍵或顏色無效則整個取預設並於主控台警告，預設值詳見程式碼
@@ -756,9 +759,9 @@ function isText(v) {
  * @vue-prop {Number} [opt.contourSets[i].fillOpacityHover=0.5] 輸入滑鼠移入時第i個等值線集合的填充透明度數字，須介於0至1，預設為0.5
  * @vue-prop {Boolean} [opt.contourSets[i].changeStyleWhenHover=true] 輸入第i個等值線集合的是否使用滑鼠移入時切換style效果布林值，非布林值則取預設，預設true
  * @vue-prop {Number} [opt.contourSets[i].legendNumDig=null] 輸入第i個等值線集合的對圖例內數字取小數位數，須為0至100之整數，null代表不取，預設null
- * @vue-prop {Function} [opt.contourSets[i].legendTextFormater=null] 輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之文字、html內容或數字，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null
- * @vue-prop {Function} [opt.contourSets[i].legendTextExtra=null] 輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳文字、html內容或數字，其餘與拋錯者(另於主控台警告)不顯示，預設null
- * @vue-prop {String} [opt.contourSets[i].legendMsg=''] 輸入第i個等值線集合於圖例標題下之說明文字或html內容字串，預設''
+ * @vue-prop {Function} [opt.contourSets[i].legendTextFormater=null] 輸入第i個等值線集合的對圖例內各色階的文字內容產生函數，傳入物件{ low, up, legends, index }，low與up為該色階之下限與上限(已依legendNumDig取位)，legends為各色階之資料陣列，index為該色階於legends之序號；須回傳物件{ low, up, delimiter }，各為顯示用之html內容或數字，外來文字須先跳脫，delimiter為兩者間之分隔文字；未回傳之欄、非字串或數字之欄與函數拋錯者(另於主控台警告)維持原文字，delimiter之原文字為'-'；null代表不取，預設null
+ * @vue-prop {Function} [opt.contourSets[i].legendTextExtra=null] 輸入第i個等值線集合的對圖例內各色階的文字提供額外文字函數，傳入物件{ k, n, polygonSet }，k為由低至高之色階序號(自0起算)，n為色階數，polygonSet為該色階之資料；須回傳html內容或數字，外來文字須先跳脫，其餘與拋錯者(另於主控台警告)不顯示，預設null
+ * @vue-prop {String} [opt.contourSets[i].legendMsg=''] 輸入第i個等值線集合於圖例標題下之說明字串，以HTML顯示，外來文字須先跳脫，預設''
  * @vue-prop {Array} [opt.contourSets[i].polygonClipOuter=[]] 輸入第i個等值線集合的剔除以外之多邊形(polygon，深度為2，例如[[p1lat,p1lng],[p2lat,p2lng],...])陣列，頂點可為數字字串，任一頂點無效則視為未給並於主控台警告，預設[]
  * @vue-prop {Array} [opt.contourSets[i].polygonsClipInner=[]] 輸入第i個等值線集合的剔除以內之複數多邊形(multi-polygon，深度為3，例如[[[p1lat,p1lng]],[[p2lat,p2lng]],...])陣列，無效之處置同polygonClipOuter，預設[]
  * @vue-prop {Array} [opt.contourSets[i].polygonsContainInner=[]] 輸入第i個等值線集合的保留以內之複數多邊形(multi-polygon，深度為3，例如[[[p1lat,p1lng]],[[p2lat,p2lng]],...])陣列，無效之處置同polygonClipOuter，預設[]
@@ -819,7 +822,6 @@ export default {
             panelZoom: {},
             panelScale: {},
             panelBaseMaps: {},
-            panelBaseMapsTemp: {},
             panelItems: {},
             panelLabels: {},
             panelLegends: {},
@@ -844,9 +846,13 @@ export default {
         let vo = this
 
         vo.mover = null //地圖之移動, 見mapMover
+        vo.viewGiven = {} //上次自opt取得之center與zoom, 見changeOpt
+        vo.baseMapsGiven = {} //上次自opt取得之底圖清單, 見changePanelBaseMaps
         vo.setsEff = {} //各型集合上次處理之內容(不含visible)
+        vo.setsBuilt = {} //各型集合上次重建時opt內之各元素, 其索引即內部集合之索引
         vo.pointSetsNorm = [] //各點集合上次正規化之結果, 供沒變之點沿用, 見changePointSets
         vo.visibles = {} //各型集合內無法寫回visible者之顯隱, 見getVisibles
+        vo.setsOfItem = new WeakMap() //圖層面板各列所對應之集合, 見changeItems
         vo.bads = {} //各型集合與底圖各筆已警告之訊息, 見warnBad
         vo.isBadVisible = false //modifyItemsVisible是否已警告過
 
@@ -910,17 +916,11 @@ export default {
             let baseMaps = get(vo, 'panelBaseMaps.baseMaps', [])
             // console.log('baseMaps', baseMaps)
 
-            //colorShade
-            let colorShade = ''
-            each(baseMaps, (v) => {
-                if (v.visible && isestr(v.colorShade)) {
-                    colorShade = v.colorShade
-                    return false //跳出
-                }
-            })
-            // console.log('baseMapColorShade', colorShade)
+            //colorShade, 清單後者疊於前者之上, 故取有給深淺之可見者中之最後一個
+            let baseMap = findLast(baseMaps, (v) => v.visible && isestr(v.colorShade))
+            // console.log('baseMap', baseMap)
 
-            return colorShade
+            return get(baseMap, 'colorShade', '')
         },
 
         useIconCompassRose: function() {
@@ -1112,27 +1112,38 @@ export default {
 
             let vo = this
 
-            //panelBaseMaps, 清單內之顯隱包含使用者已切換指定之底圖, 使用端未給清單時沿用
-            let { baseMaps, bads } = pickBaseMaps(vo.opt, vo.panelBaseMaps.baseMaps)
-            let panelBaseMaps = {
-                ...readPanel(vo.opt, 'panelBaseMaps'),
-                baseMaps,
-            }
-            // console.log('panelBaseMaps', panelBaseMaps)
+            //baseMaps, 現行清單之顯隱包含使用者已切換指定之底圖, 使用端未給清單時沿用
+            let { opt } = vo
+            let now = vo.panelBaseMaps.baseMaps
+            let { baseMaps, bads } = pickBaseMaps(opt, now)
+            let give = bads ? opt.panelBaseMaps.baseMaps : null
 
             //warnBads, 沿用現行清單者已警告過
-            if (bads) {
-                let give = vo.opt.panelBaseMaps.baseMaps
+            if (give) {
                 vo.keepBads('panelBaseMaps.baseMaps', size(give))
                 each(give, (v, k) => {
                     vo.warnBads('panelBaseMaps.baseMaps', k, ['url'], bads.includes(k) ? ['url'] : [])
                 })
             }
 
-            //check
-            if (!isEqual(vo.panelBaseMapsTemp, panelBaseMaps)) { //判斷外部給資料是否有變更
+            //check, 使用端所給之清單沒變者沿用現行清單, 使用者之改選才不被蓋掉; 內容有變, 或內容相同而於父層資料指派了新陣列(重設)者以所給為準
+            //父層資料內之陣列為響應式而有__ob__; 模板與computed每次重繪皆產生新陣列, 不為響應式, 不視為重設
+            let given = vo.baseMapsGiven
+            vo.baseMapsGiven = give ? { give, baseMaps } : {}
+            if (give && isEqual(given.baseMaps, baseMaps) && (give === given.give || !give.__ob__)) {
+                baseMaps = now
+            }
+
+            //panelBaseMaps
+            let panelBaseMaps = {
+                ...readPanel(opt, 'panelBaseMaps'),
+                baseMaps,
+            }
+            // console.log('panelBaseMaps', panelBaseMaps)
+
+            //save
+            if (!isEqual(vo.panelBaseMaps, panelBaseMaps)) {
                 vo.panelBaseMaps = panelBaseMaps
-                vo.panelBaseMapsTemp = cloneDeep(panelBaseMaps)
             }
 
         },
@@ -1197,14 +1208,38 @@ export default {
             return vo.mover
         },
 
+        readView: function() {
+            // console.log('methods readView')
+
+            let vo = this
+
+            //zoom, 非正整數取預設值, 並夾於可用範圍
+            let zoom = normalizeZoom(get(vo, 'opt.zoom', null))
+
+            //center
+            let center = get(vo, 'opt.center', null)
+            center = (size(center) === 2 && toLatLng(center)) || [23.5, 121.1]
+
+            return { center, zoom }
+        },
+
         writeOpt: function(key, v) {
             // console.log('methods writeOpt', key, v)
 
             let vo = this
 
-            //強制修改外部opt數據, 否則因內部切換而外部數據沒變更時, 會無法偵測變動; opt可為null
-            if (isobj(vo.opt)) {
-                vo.opt[key] = v
+            //check, opt可為null, 凍結或唯讀者不寫入
+            let { opt } = vo
+            if (!isobj(opt) || !canWrite(opt, key)) {
+                return
+            }
+
+            //強制修改外部opt數據, 否則因內部切換而外部數據沒變更時, 會無法偵測變動; 未宣告該鍵者須用$set才能使外部得知
+            vo.$set(opt, key, v)
+
+            //viewGiven, opt為父層資料(響應式而有__ob__)者, 其後讀到者即為寫回之值; 模板與computed產生者, 父層重繪時又為原值, 故不更新
+            if (opt.__ob__) {
+                vo.viewGiven[key] = vo.readView()[key]
             }
 
         },
@@ -1257,34 +1292,35 @@ export default {
 
             //panelBackgroundColor
             let panelBackgroundColor = get(vo, 'opt.panelBackgroundColor', null)
-            if (!isstr(panelBackgroundColor)) {
+            if (!isNotBlank(panelBackgroundColor)) {
                 panelBackgroundColor = 'rgba(255,255,255,0.95)'
             }
             vo.panelBackgroundColor = panelBackgroundColor
 
-            //zoom
-            let zoom = normalizeZoom(get(vo, 'opt.zoom', null)) //非正整數取預設值, 並夾於可用範圍
-            let bZoom = vo.zoom !== zoom
+            //center, zoom, 與上次所給不同才是使用端之變更: 寫不回opt者(凍結者、模板內之物件), 其後仍給原值而地圖已移動; 與地圖現況相同者亦不移動
+            let given = vo.viewGiven
+            let { center, zoom } = vo.viewGiven = vo.readView()
+            let bCenter = !isEqual(given.center, center) && !isEqual(vo.center, center)
+            let bZoom = given.zoom !== zoom && vo.zoom !== zoom
 
-            //center
-            let center = get(vo, 'opt.center', null)
-            center = (size(center) === 2 && toLatLng(center)) || [23.5, 121.1]
-            let bCenter = !isEqual(vo.center, center)
-
-            //check, 由地圖寫回opt者兩者皆同而不移動
+            //check
             if (bZoom || bCenter) {
 
-                //update
-                vo.zoom = zoom
-                vo.center = center
+                //update, 只改有變更者, 另一個維持地圖現況: 使用者剛拖曳者尚未寫回opt
+                if (bCenter) {
+                    vo.center = center
+                }
+                if (bZoom) {
+                    vo.zoom = zoom
+                }
 
-                //move, 只移動有變更者, 另一個維持地圖現況: 使用者剛拖曳者尚未寫回opt
+                //move
                 let mover = vo.getMover()
                 if (mover) {
                     mover.go(bCenter ? center : null, bZoom ? zoom : null)
                 }
                 else {
-                    vo.viewInit = { center, zoom }
+                    vo.viewInit = { center: vo.center, zoom: vo.zoom }
                 }
 
             }
@@ -1326,6 +1362,7 @@ export default {
                 vo.keepBads(type, size(sets))
                 vo[type] = fun(sets)
             }
+            vo.setsBuilt[type] = [...getSets(vo.opt, type)] //複製而記下此時之清單: 使用端可就地增減
 
             //syncSetsVisible
             vo.syncSetsVisible(type)
@@ -1409,17 +1446,16 @@ export default {
             let vo = this
 
             //opt該型各組之顯隱; 無法寫回者以內部之值為準, 只於同一份清單之同一元素沿用, 清單或元素已換者取新資料之預設
+            //鍵為該元素, 其前之組增減者仍為同一元素; 不是物件者無從分辨, 鍵為其索引
             let sets = getSets(vo.opt, type)
             if (get(vo.visibles, [type, 'sets']) !== sets) {
-                vo.visibles[type] = { sets, kp: {} }
+                vo.visibles[type] = { sets, kp: new Map() }
             }
             let kp = vo.visibles[type].kp
 
             return map(sets, (v, k) => {
-                if (!isWritable(v) && has(kp, k) && kp[k].set === v) {
-                    return kp[k].visible
-                }
-                return readSetBase(type, v).visible
+                let r = isWritable(v) ? undefined : kp.get(isobj(v) ? v : k)
+                return r && r.set === v ? r.visible : readSetBase(type, v).visible
             })
         },
 
@@ -1567,11 +1603,15 @@ export default {
             //items, 直接取自opt而不取內部集合: 使用端剛換掉資料而內部尚未重建者, 面板與modifyItemsVisible亦須以新資料為準
             //只讀各組之鍵, 不讀其內之資料, 故可於每次操作時呼叫
             let items = []
+            let kp = {}
             each(visibleDef, (def, type) => {
                 let visibles = vo.getVisibles(type)
-                each(getSets(vo.opt, type), (v, k) => {
+                let sets = [...getSets(vo.opt, type)] //同setsBuilt須複製
+                each(sets, (v, k) => {
                     let { title, msg, order } = readSetBase(type, v)
-                    items.push({ name: title, msg, order, visible: visibles[k], updatePath: `${type}.${k}.visible` })
+                    let updatePath = `${type}.${k}.visible`
+                    items.push({ name: title, msg, order, visible: visibles[k], updatePath })
+                    kp[updatePath] = { type, k, sets }
                 })
             })
 
@@ -1589,6 +1629,30 @@ export default {
                 vo.items = items
             }
 
+            //setsOfItem, 內容相同而沿用原列者亦改記新資料
+            each(vo.items, (item) => {
+                vo.setsOfItem.set(item, kp[item.updatePath])
+            })
+
+        },
+
+        getItemPos: function(item) {
+            // console.log('methods getItemPos', item)
+
+            let vo = this
+
+            //該列所對應之集合於目前opt之型別與索引, 已無該組者為null
+            //資料改變後延遲重建, 其間畫面上仍為舊列: 其前之組增減者, 同一索引已是另一組, 故以集合本身對應
+            let { type, k, sets } = vo.setsOfItem.get(item)
+            let news = getSets(vo.opt, type)
+            let ind = findSet(news, sets[k], k)
+
+            //已無該集合者: 該索引為新資料之集合時, 視為換掉整份資料而對應至該索引; 為原已列於他列者則不對應
+            if (ind < 0 && k < size(news) && !includes(sets, news[k])) {
+                ind = k
+            }
+
+            return ind < 0 ? null : { type, k: ind }
         },
 
         setItemVisible: function(item, b) {
@@ -1596,8 +1660,12 @@ export default {
 
             let vo = this
 
-            //type, k
-            let [type, k] = item.updatePath.split('.')
+            //check, modifyItemsVisible所給函數可能改變資料而已無該組
+            let pos = vo.getItemPos(item)
+            if (pos === null) {
+                return
+            }
+            let { type, k } = pos
 
             //對圖層面板做同步
             item.visible = b
@@ -1605,16 +1673,16 @@ export default {
             //對外部opt該筆之visible做同步, 否則外部變更數據時會傳入原本的visible造成操作問題; 未宣告visible者須用$set才能使外部得知; 無法寫回者(不是物件、類別實例、凍結者)存於內部
             let setOpt = getSets(vo.opt, type)[k]
             if (!isWritable(setOpt)) {
-                vo.visibles[type].kp[k] = { set: setOpt, visible: b }
+                vo.visibles[type].kp.set(isobj(setOpt) ? setOpt : k, { set: setOpt, visible: b })
             }
             else if (!has(setOpt, 'visible') || setOpt.visible !== b) {
                 vo.$set(setOpt, 'visible', b)
             }
 
-            //對內部集合做同步; 外部已換掉資料而內部尚未重建者可能無該筆, 待重建時取自opt
-            let set = vo[type][k]
-            if (set) {
-                set.visible = b
+            //對內部集合做同步; 外部已換掉資料而內部尚未重建者, 索引可能不同或無該筆, 後者待重建時取自opt
+            let ind = findSet(vo.setsBuilt[type] || [], setOpt, k)
+            if (ind >= 0) {
+                vo[type][ind].visible = b
             }
 
         },
@@ -1624,12 +1692,15 @@ export default {
 
             let vo = this
 
+            //pos, 點選時所見之該列於目前資料之位置, 須先於changeItems: 其將改記各列所對應之集合
+            let pos = vo.getItemPos(itemClick)
+
             //changeItems, 同一輪內或延遲重建期間已換掉資料者, 先以新資料更新各列
             vo.changeItems()
 
-            //item, 點選時所見之該列, 以型別與索引對應; 新資料可能已無該組
-            let item = find(vo.items, { updatePath: itemClick.updatePath })
-            if (item) {
+            //item, 新資料可能已無該組
+            if (pos !== null) {
+                let item = find(vo.items, { updatePath: `${pos.type}.${pos.k}.visible` })
                 vo.setItemVisible(item, !item.visible)
             }
 

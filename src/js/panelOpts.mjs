@@ -3,9 +3,9 @@ import get from 'lodash-es/get.js'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
-import isestr from 'wsemi/src/isestr.mjs'
 import isstr from 'wsemi/src/isstr.mjs'
 import uiRes from '../uiRes.mjs'
+import { readUrl } from './textOpts.mjs'
 
 
 //各面板設定之讀取(內部用, 不用JSDoc以免被併入對外文件)
@@ -40,6 +40,10 @@ function readStyle(rd, maxWidthDef = null) {
 }
 
 
+//座標面板可呈現之項目
+let labelItems = ['lng', 'lat', 'zoom']
+
+
 //各面板, 鍵為opt內之鍵名
 let panels = {
 
@@ -53,9 +57,9 @@ let panels = {
         ...readBase(rd, false, 'topright'),
         size: rd.num('size', 120, nonnegative),
         withPanel: rd('withPanel', false, isbol),
-        iconSrcLight: rd('iconSrcLight', uiRes.iconCompassRoseLight, isestr),
-        iconSrcDark: rd('iconSrcDark', uiRes.iconCompassRoseDark, isestr),
-        iconSrc: rd('iconSrc', null, isestr),
+        iconSrcLight: readUrl(rd, 'iconSrcLight', uiRes.iconCompassRoseLight),
+        iconSrcDark: readUrl(rd, 'iconSrcDark', uiRes.iconCompassRoseDark),
+        iconSrc: readUrl(rd, 'iconSrc', null),
     }),
 
     panelZoom: (rd) => readBase(rd, true, 'bottomleft'),
@@ -65,7 +69,7 @@ let panels = {
     panelLabels: (rd) => ({
         ...readBase(rd, true, 'topright'),
         title: rd('title', '', isstr),
-        useItems: [...rd('useItems', ['lng', 'lat', 'zoom'], isarr)],
+        useItems: rd('useItems', labelItems, isarr).filter((v) => labelItems.includes(v)), //其他元素略過, 順序與重複照所給
         lng: rd('lng', 'Longitude', isstr),
         lat: rd('lat', 'Latitude', isstr),
         zoom: rd('zoom', 'Zoom', isstr),

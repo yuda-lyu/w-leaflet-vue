@@ -14,6 +14,7 @@ import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { isGeojson, isNoneGeojson } from './geojsonCheck.mjs'
 import { readIcon } from './iconOpts.mjs'
 import { toLatLng, toLatLngs } from './latLng.mjs'
+import { isNotBlank, readUrl } from './textOpts.mjs'
 
 
 //六型資料集合之讀取與正規化(內部用, 不用JSDoc以免被併入對外文件)
@@ -50,13 +51,36 @@ function getSets(opt, type) {
 }
 
 
-//顯隱能否寫回該組: 與讀取器同一判定之一般物件(類別實例等視為未給), 且visible可改寫(凍結者不可)
-function isWritable(set) {
-    if (!isPlainObj(set)) {
+//某組於集合陣列內之索引, 沒有為-1: 索引k仍為該組者優先(可能重複給同一物件); 不是物件者無從分辨, 只看索引k
+function findSet(sets, set, k) {
+    if (k < sets.length && sets[k] === set) {
+        return k
+    }
+    return isobj(set) ? sets.indexOf(set) : -1
+}
+
+
+//物件之指定鍵能否寫入: 唯讀之鍵(含繼承者)、沒有寫入函數之存取器, 與凍結或不可擴充而無此鍵者皆不可, 直接寫入會拋錯
+//Vue之readonly()所得者亦不可: 寫入時Vue只警告而不寫入
+function canWrite(obj, key) {
+    if (obj.__v_isReadonly) {
         return false
     }
-    let d = Object.getOwnPropertyDescriptor(set, 'visible')
-    return d ? Boolean(d.writable || d.set) : Object.isExtensible(set)
+    let own = Object.getOwnPropertyDescriptor(obj, key)
+    let d = own
+    for (let o = Object.getPrototypeOf(obj); o && !d; o = Object.getPrototypeOf(o)) {
+        d = Object.getOwnPropertyDescriptor(o, key)
+    }
+    if (d && !d.writable) {
+        return Boolean(d.set)
+    }
+    return Boolean(own) || Object.isExtensible(obj)
+}
+
+
+//顯隱能否寫回該組: 須為與讀取器同一判定之一般物件(類別實例等視為未給)
+function isWritable(set) {
+    return isPlainObj(set) && canWrite(set, 'visible')
 }
 
 
@@ -84,31 +108,32 @@ function readSetBase(type, set) {
 
 //線與面之樣式: 未給滑入鍵者同未滑入之值
 function readStyles(rd, withFill) {
-    let color = rd('lineColor', 'rgba(0,150,255,1)', isestr)
+    let color = rd('lineColor', 'rgba(0,150,255,1)', isNotBlank)
     let weight = rd.num('lineWidth', 3, nonnegative)
     let style = { color, weight }
     let styleHover = {
-        color: rd('lineColorHover', color, isestr),
+        color: rd('lineColorHover', color, isNotBlank),
         weight: rd.num('lineWidthHover', weight, nonnegative),
     }
     if (withFill) {
-        let fillColor = rd('fillColor', 'rgba(0,150,255,0.25)', isestr)
+        let fillColor = rd('fillColor', 'rgba(0,150,255,0.25)', isNotBlank)
         style = { ...style, fillColor, fillOpacity: 1 } //vue leaflet預設為0.2得還原
-        styleHover = { ...styleHover, fillColor: rd('fillColorHover', fillColor, isestr), fillOpacity: 1 }
+        styleHover = { ...styleHover, fillColor: rd('fillColorHover', fillColor, isNotBlank), fillOpacity: 1 }
     }
     return { style, styleHover }
 }
 
 
-//影像, bounds為[[緯度下限,經度下限],[緯度上限,經度上限]], 無效為null
+//影像, useUrl為載入用之網址, 使用端所給之image不變; bounds為[[緯度下限,經度下限],[緯度上限,經度上限]], 無效為null
 function normImageSet(set) {
     let rd = getOptReader(TAG, set)
     let image = getOptReader(TAG, rd('image', null, isobj))
-    let url = image('url', '', isestr)
+    let useUrl = readUrl(image, 'url', '')
     let vs = [image.num('latMin', null, latitude), image.num('lngMin', null), image.num('latMax', null, latitude), image.num('lngMax', null)]
-    let b = url !== '' && !vs.includes(null)
+    let b = useUrl !== '' && !vs.includes(null)
     return {
         ...readBase(rd, 'imageSets'),
+        useUrl,
         bounds: b ? [[vs[0], vs[1]], [vs[2], vs[3]]] : null,
         skip: b ? '' : 'image',
     }
@@ -138,7 +163,9 @@ function normGeojsonSet(set, id) {
     let latLngs = []
     each(b ? geojson.features : [], (feature) => {
         if (get(feature, 'geometry.type', '') === 'MultiPolygon') {
-            latLngs = [...latLngs, ...feature.geometry.coordinates]
+            each(feature.geometry.coordinates, (polygon) => {
+                latLngs.push(polygon) //逐一加入: 每次展開為新陣列者耗時隨數量之平方增加, 一次展開為引數者數量多時溢位
+            })
         }
     })
     return {
@@ -231,10 +258,10 @@ function normContourSet(set, id) {
         bads,
         points: rd('points', [], isarr),
         legendMsg: rd('legendMsg', '', isestr),
-        lineColor: rd('lineColor', '', isestr),
+        lineColor: rd('lineColor', '', isNotBlank),
         lineWidth: rd.num('lineWidth', 1, nonnegative),
         fillOpacity: rd.num('fillOpacity', 0.2, ratio),
-        lineColorHover: rd('lineColorHover', '', isestr),
+        lineColorHover: rd('lineColorHover', '', isNotBlank),
         lineWidthHover: rd.num('lineWidthHover', 3, nonnegative),
         fillOpacityHover: rd.num('fillOpacityHover', 0.5, ratio),
         changeStyleWhenHover: rd('changeStyleWhenHover', true, isbol),
@@ -269,9 +296,9 @@ function normPointSet(set, id) {
         def: {
             type: rd.enum('type', 'circle', ['icon', 'circle']),
             size: rd.num('size', 10, nonnegative),
-            lineColor: rd('lineColor', 'rgba(255,255,255,1)', isestr),
+            lineColor: rd('lineColor', 'rgba(255,255,255,1)', isNotBlank),
             lineWidth: rd.num('lineWidth', 1, nonnegative),
-            fillColor: rd('fillColor', 'rgba(0,150,255,0.65)', isestr),
+            fillColor: rd('fillColor', 'rgba(0,150,255,0.65)', isNotBlank),
         },
         icon: readIcon(rd),
     }
@@ -319,9 +346,9 @@ function normPoint(id, point, def) {
     else {
         r.style = {
             radius: rd.num('size', def.size, positive),
-            fillColor: rd('fillColor', def.fillColor, isestr),
+            fillColor: rd('fillColor', def.fillColor, isNotBlank),
             fillOpacity: 1, //vue leaflet預設為0.2得還原
-            color: rd('lineColor', def.lineColor, isestr),
+            color: rd('lineColor', def.lineColor, isNotBlank),
             weight: rd.num('lineWidth', def.lineWidth, positive),
         }
     }
@@ -330,4 +357,4 @@ function normPoint(id, point, def) {
 }
 
 
-export { visibleDef, contourKeys, getSets, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, copyPointSets, normPointSet, normPoint }
+export { visibleDef, contourKeys, getSets, findSet, canWrite, isWritable, readSetBase, normImageSet, normShapeSet, normGeojsonSet, normContourSet, copyPointSets, normPointSet, normPoint }
