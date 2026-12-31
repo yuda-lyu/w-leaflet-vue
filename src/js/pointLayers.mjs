@@ -15,13 +15,15 @@ import guard, { safeFire } from './guardFire.mjs'
 //直接以Leaflet建立圓點與圖標而不逐點建立Vue元件; 提示與彈窗之內容於開啟時才產生, 關閉後即移除
 
 
-//圓點: 加入地圖與自行置頂置底後, 其於畫布之次序已非清單之次序, 須通知所屬集合
+//圓點: 加入地圖與自行置頂置底後, 其於畫布之次序已非清單之次序, 須通知所屬集合; 自地圖移除後亦須通知
 //使用端以同一類別(由事件之ev.target取得)另建者無所屬集合, 不通知
 let PointCircle = CircleMarker.extend({
 
     fire: safeFire(CircleMarker.prototype.fire),
 
     onRestack: () => {},
+
+    onUnstack: () => {},
 
     onAdd: function(map) {
         this.onRestack()
@@ -33,15 +35,21 @@ let PointCircle = CircleMarker.extend({
         if (this._renderer) {
             CircleMarker.prototype.onRemove.call(this, map)
         }
+        this.onUnstack()
     },
 
+    //不在畫布上者(未顯示、已移除)置頂置底沒有作用, 不通知
     bringToFront: function() {
-        this.onRestack()
+        if (this._order) {
+            this.onRestack()
+        }
         return CircleMarker.prototype.bringToFront.call(this)
     },
 
     bringToBack: function() {
-        this.onRestack()
+        if (this._order) {
+            this.onRestack()
+        }
         return CircleMarker.prototype.bringToBack.call(this)
     },
 
@@ -144,7 +152,7 @@ function createPointLayers({ map, onClick, createContent }) {
     let layerById = null //id與圖層之對照表, 查詢時才建立
     let first = null //清單次序之首末圓點
     let last = null
-    let moved = new Set() //上次依清單排序後, 個別加入地圖或置頂置底之圓點; 其餘於畫布上為連續一段且依清單次序
+    let moved = new Set() //上次依清單排序後, 個別加入地圖或置頂置底而仍在地圖上之圓點; 其餘於畫布上為連續一段且依清單次序
     let shown = false //集合是否顯示
     let cleared = false
     let contents = { tooltip: new Map(), popup: new Map() } //開啟中之內容, 鍵為圖層
@@ -152,6 +160,10 @@ function createPointLayers({ map, onClick, createContent }) {
 
     let onRestack = function() {
         moved.add(this)
+    }
+
+    let onUnstack = function() {
+        moved.delete(this)
     }
 
     let isCircle = (layer) => Boolean(layer) && !layer.isIcon
@@ -327,6 +339,7 @@ function createPointLayers({ map, onClick, createContent }) {
         else {
             layer = new PointCircle(point.useLatLng, look)
             layer.onRestack = onRestack
+            layer.onUnstack = onUnstack
             layer.on(handlers)
         }
         return Object.assign(layer, { kpoint, isIcon, point, look })
@@ -465,16 +478,17 @@ function createPointLayers({ map, onClick, createContent }) {
             return
         }
 
-        //end, news, 清單末段之個別加入者, 與其前之最後一個圓點
+        //end, news, 清單末段之個別加入者, 與其前之最後一個圓點; 使用端自行自地圖移除者仍在清單而不在畫布上, 略過
         let end = last
         let news = []
-        if (moved.size > 0) {
-            let k = findLastIndex(layers, (layer) => isCircle(layer) && !moved.has(layer))
+        if (moved.size > 0 || !last._order) {
+            let isOn = (layer) => isCircle(layer) && Boolean(layer._order)
+            let k = findLastIndex(layers, (layer) => isOn(layer) && !moved.has(layer))
             end = k < 0 ? null : layers[k]
-            news = filter(layers.slice(k + 1), isCircle)
+            news = filter(layers.slice(k + 1), isOn)
         }
 
-        if (end && news.length === moved.size && first._order && end._order) {
+        if (end && news.length === moved.size && first._order) {
 
             //已依序在最上者不動, 只重繪新加入者之範圍; 否則重繪整張畫布
             let order = end._order

@@ -60,10 +60,10 @@ function findSet(sets, set, k) {
 }
 
 
-//物件之指定鍵能否寫入: 唯讀之鍵(含繼承者)、沒有寫入函數之存取器, 與凍結或不可擴充而無此鍵者皆不可, 直接寫入會拋錯
-//Vue之readonly()所得者亦不可: 寫入時Vue只警告而不寫入
+//物件之指定鍵能否寫入: 唯讀之鍵(含繼承者)、沒有寫入函數之存取器, 與不可擴充而無此鍵者皆不可, 直接寫入會拋錯
+//凍結者與Vue之readonly()所得者一律不可, 直接寫入不一定拋錯: 前者先經Vue轉為響應式才凍結時, 其寫入函數仍會改變原值; 後者Vue只警告而不寫入
 function canWrite(obj, key) {
-    if (obj.__v_isReadonly) {
+    if (obj.__v_isReadonly || Object.isFrozen(obj)) {
         return false
     }
     let own = Object.getOwnPropertyDescriptor(obj, key)
@@ -310,7 +310,7 @@ function normPointSet(set, id) {
 //圖標型之icon為點自帶之有效圖標鍵, 皆未給者為null; 圓點型之style為Leaflet之樣式
 function normPoint(id, point, def) {
 
-    //p, 點可直接給[緯度,經度]陣列, 其餘非物件者視為未給任何鍵
+    //p, 點可直接給[緯度,經度]陣列, 其餘非物件者視為未給任何鍵; 類別實例者採用其自有欄位, 與集合及opt各層(視為未給)不同
     let p = {}
     if (isarr(point)) {
         p = { latLng: point.slice(0, 2) }

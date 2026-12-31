@@ -1,10 +1,10 @@
 # 規則帳本:視野、設定值、資料集合、面板
 
-由 `rulebook.md` 分出.測試檔簡稱:〔單元〕`test/unit-opts.test.mjs`、〔移動〕`test/unit-mapMover.test.mjs`、〔點〕`test/unit-points.test.mjs`(PL1～PL27、PL43、PL44)與 `test/unit-points-events.test.mjs`(PL28～PL42)、〔主元件〕`test/unit-map.test.mjs`、〔瀏覽器〕`test/e2e-opts.test.mjs`.底圖清單見 `rulebook_basemap.md`,層級範圍見 `rulebook.md`.
+由 `rulebook.md` 分出.測試檔簡稱:〔單元〕`test/unit-opts.test.mjs`、〔移動〕`test/unit-mapMover.test.mjs`、〔點〕`test/unit-points.test.mjs`(PL1～PL27、PL43～PL45)與 `test/unit-points-events.test.mjs`(PL28～PL42)、〔主元件〕`test/unit-map.test.mjs`、〔瀏覽器〕`test/e2e-opts.test.mjs`.底圖清單見 `rulebook_basemap.md`,層級範圍見 `rulebook.md`.
 
 ## 共同判準
 
-- **逐鍵讀取**:各鍵未給、`null`、無效值皆取預設,不拋錯、不警告(例外見 N3 與底圖之 `url`,底圖分冊 B13);讀取器為 wsemi 之 `getOptReader`(`rd.num`、`rd.int`、`rd.enum`、`rd`),只讀自有屬性,類別實例視為未給.
+- **逐鍵讀取**:各鍵未給、`null`、無效值皆取預設,不拋錯、不警告(例外見 N3 與底圖之 `url`,底圖分冊 B13);讀取器為 wsemi 之 `getOptReader`(`rd.num`、`rd.int`、`rd.enum`、`rd`),只讀自有屬性,類別實例視為未給.例外為點集合之 `points` 內各點:`normPoint` 先展開為一般物件再讀,故類別實例之自有欄位照用,繼承之鍵與存取器不讀.`opt` 各層與六型集合無此例外.測試:〔單元〕UN4、UN8.
 - **不得原樣帶過**:六型集合與點以 `{ ...set, ...正規化結果 }` 組成,凡元件自己會用到之鍵皆須列於正規化結果,不得由 `...set` 帶入;新增鍵時依 N1 逐鍵決定範圍與預設.原樣帶過者只供事件與 slot 取用(使用端自訂之鍵、原始之 `latLng`、`latLngs`、`geojson`、`image`).
 - **數字**:數字字串有效;`NaN`、`±Infinity`、`'Infinity'`、`'0x10'`、`'12abc'`、空字串、布林、陣列、物件無效.不得以 `Number(v)`、`parseFloat`、`isnum`、`cdbl`、lodash `isNumber` 直接判定.
 - **資料**(座標、影像、geojson、等值線之點)無效者只略過該筆而保留其索引與面板列,`console.warn` 一則,格式 `[w-leaflet-vue] invalid <型>[<索引>].<鍵>: must be …, this set is skipped`,不含輸入值.同一筆同一鍵之同一訊息不重複(`warnBad`),變為有效後又無效者再警告.未給資料者不警告.
@@ -44,9 +44,10 @@
 
 - 平移、縮放動畫、雙指縮放(Z4)與拖曳途中不寫回,到位後才寫回,故 `opt` 不出現中途值.寫回集中於 `writeOpt`,`opt` 未給或為 `null` 時不拋錯.
 - 以 `$set` 寫入:未宣告該鍵者直接指派時父層無從得知.不可寫入者(凍結、不可擴充而無此鍵、唯讀之鍵含繼承者、只有讀取函數、Vue 之 `readonly()` 所得者)不寫入,不拋錯、不警告;判定於 `setOpts.mjs` 之 `canWrite`,與各集合之 `visible`(S3)共用.
+- 凍結者一律不可寫,以 `Object.isFrozen` 判定,不得只看該鍵之寫入函數:先經 Vue 轉為響應式才凍結者仍留有寫入函數,直接寫入不拋錯而改變原值.未凍結而有寫入函數者可寫.不可擴充而沒有自有鍵、或自有鍵皆為不可重設之存取器者,與凍結無從分辨,同為不可寫;Vue 轉過之物件另有可寫之 `__ob__`,只密封者不致被當成凍結.
 - 本元件沒有 `update:center`、`update:zoom` 事件:使用端由 `opt` 得知,不可寫入者不得知.
 - 盤點指令:`Grep "writeOpt\(|vo\.opt\[|vo\.opt\.\w+ = " src/components/WLeafletVue.vue`(判準:`updateZoom`、`updateCenter` 各一處呼叫,其前皆有 `isMoving` 之檢查,`updateZoom` 另有整數層級之檢查;直接指派零命中).
-- 測試:〔主元件〕UW1、UW2、UW6;〔瀏覽器〕OV5、OV6、OV9、OV11、OV12、OV15;底圖分冊之 BM17、BM17b.
+- 測試:〔主元件〕UW1、UW2、UW6、UW9;〔瀏覽器〕OV5、OV6、OV9、OV11、OV12、OV15;底圖分冊之 BM17、BM17b.
 
 ### V6 銷毀
 
@@ -181,12 +182,12 @@
   - 拖曳地圖途中移入者於拖曳結束後才開啟提示(同 Leaflet),由 `waits` 自行記錄:其間插槽撤掉或沒有內容者取消.
   - 開啟、切換、定位用 Leaflet 既有之方法.本套件把 `popupAnchor` 設為提示與彈窗之 `offset`,而 Leaflet 對圖標另加圖標自己之錨點,故圖標型之彈窗位移為 `popupAnchor` 之兩倍(預設值即依此調校),提示為一倍 `popupAnchor` 加 `tooltipAnchor`;圓點皆為一倍,固定為半徑之 1/1.5.遞補被移除之點者取遞補之點自己之位移.點擊時先通知 `pointSetsClick` 再開啟.
   - 內容更新後只重算位置(`_updatePosition`):`update` 會重新放入內容而使輸入框失去焦點,`setLatLng` 會移動地圖.
-- 圓點之疊放次序:圓點全部連續且依清單次序時,整段移到最上只改首尾之鏈結(`raiseRun`),工作量與點數無關;已在最上者不動作.個別加入地圖或曾被單獨置頂、置底之圓點記於 `moved`:皆在清單之末段者(只於最後新增),先把其前之一段移到最上,再逐一處理末段,工作量與新增之點數相當;其餘逐點處理一次.
+- 圓點之疊放次序:圓點全部連續且依清單次序時,整段移到最上只改首尾之鏈結(`raiseRun`),工作量與點數無關;已在最上者不動作.個別加入地圖或曾被單獨置頂、置底之圓點記於 `moved`,自地圖移除時即刪去(`onUnstack`),不在畫布上者置頂置底亦不記,故已移除之圓點與其資料不因此留存,亦不使其後之重排改為逐點處理(末端之圓點由使用端自行移除而仍在清單者,尋找末段時略過):皆在清單之末段者(只於最後新增),先把其前之一段移到最上,再逐一處理末段,工作量與新增之點數相當;其餘逐點處理一次.
 - 1 萬圓點時於最後新增一點約 24 毫秒(原 72 毫秒,閒置時之中位數).平移結束後占用主執行緒 50～80 毫秒,成本為 Leaflet 重繪 1 萬圓點;`opt` 之深層監看於平移途中不執行,寫回後之走訪亦遠小於重繪,故不更動監看之方式.
 - 用到 Leaflet 1.9 之內部:畫布之 `_order`(`{ layer, prev, next }`)、`_drawFirst`、`_drawLast`、`_requestRedraw`、`_bounds`;圖層之 `_tooltip`、`_popup`、`_openPopup`、`_setAriaDescribedByOnLayer`、`_moveTooltip`、`_movePopup`、`_tooltipHandlersAdded`、`_popupHandlersAdded`;提示與彈窗之 `_updatePosition`、`_prepareOpen`;地圖之 `_layers`、`_mapPane`.升版 Leaflet 時先執行 `test/unit-points.test.mjs`(PL7～PL10 逐一核對鏈結之順向與逆向),再執行 `test/e2e-opts.test.mjs`.
 - `popupFeatureById` 先依序查各點集合之 `id` 對照表(查詢時才建立),沒有才查 `$refs`(折線、多邊形);`id` 重複者取第一個有效者,跨型別重複者以點為準(ON11).呼叫後彈窗為開啟者回傳其座標,沒有開啟(未顯示、沒有內容)者回傳 `null` 而不取上次之座標,沒有該點者為 `undefined`.
 - 盤點指令:`Grep "l-marker|l-circle-marker|v-for=.*points" src`(判準:零命中).
-- 測試:〔點〕PL1～PL28、PL32、PL34～PL37、PL43、PL44(PL23 為隨機改動與重新掛載之對照,PL24～PL26 為沿用,PL27 為圖標之比對,PL28 為顯隱與其他改動同輪之各種組合,PL43 為只於最後新增者之工作量,PL44 為個別加入、置頂、置底後之次序);〔瀏覽器〕OT1～OT5、ON8、ON11.
+- 測試:〔點〕PL1～PL28、PL32、PL34～PL37、PL43～PL45(PL23 為隨機改動與重新掛載之對照,PL24～PL26 為沿用,PL27 為圖標之比對,PL28 為顯隱與其他改動同輪之各種組合,PL43 為只於最後新增者之工作量,PL44 為個別加入、置頂、置底後之次序,PL45 為移除後不留於 `moved`);〔瀏覽器〕OT1～OT5、ON8、ON11.
 
 ### D4 途中同步呼叫使用端之函數
 
@@ -228,9 +229,9 @@ Leaflet 於加入、移除、移動、開關提示與彈窗之途中同步發出
 ### S3 顯隱之寫回
 
 - 面板點選(`toggleItem`)與 `modifyItemsVisible` 共用 `setItemVisible`:只收布林(N4),同步面板列、`opt` 該筆(以 `$set`,使未宣告 `visible` 者之父層亦得知)、內部集合.
-- 可寫回與否由 `isWritable` 判定:與讀取器同一判定之一般物件且 `visible` 可寫入(`canWrite`,V5).不可寫回者(不是物件、類別實例、凍結者)之顯隱存於內部(`vo.visibles`),以元素本身為鍵(不是物件者以索引),其前之組增減後仍屬該組;清單或元素已換者取新資料之預設.
+- 可寫回與否由 `isWritable` 判定:與讀取器同一判定之一般物件且 `visible` 可寫入(`canWrite`,V5).不可寫回者(不是物件、類別實例、凍結者)之顯隱存於內部(`vo.visibles`),以元素本身為鍵(不是物件者以索引),其前之組增減後仍屬該組;清單或元素已換者取新資料之預設.元素為弱參考(`WeakMap`),自清單移出者不因此留存,移出後又放回者沿用切換後之顯隱.存放處與鍵只由 `pickVisibles` 決定.
 - 各組之顯隱只由 `getVisibles` 取得.盤點指令:`Grep "\.visible = |'visible'" src/components/WLeafletVue.vue`(判準:指派只在 `syncSetsVisible`、`setItemVisible`).
-- 測試:〔單元〕US3;〔主元件〕UI3、UW6;〔瀏覽器〕OS3、OS11、OS12.
+- 測試:〔單元〕US3;〔主元件〕UI3、UI7、UI8、UW6;〔瀏覽器〕OS3、OS11、OS12.
 
 ### S4 換掉資料之同一輪內操作
 
@@ -259,7 +260,8 @@ Leaflet 於加入、移除、移動、開關提示與彈窗之途中同步發出
 ### P1 逐鍵讀取
 
 - 七個面板皆由 `readPanel` 讀取,唯一出處為 `panelOpts.mjs`.`show`、`stopWheel`、`withPanel` 只收布林;`position` 只收四個角落;`title`、`lng`、`lat`、`zoom` 為字串(可為空字串);`iconSrc*` 為網址(N5);`useItems` 為陣列,元素只收 `lng`、`lat`、`zoom`(`panelOpts.mjs` 之 `labelItems`),其餘略過,順序與重複照所給(同 w-maplibregl-vue).
-- 測試:〔單元〕UP1～UP3;〔瀏覽器〕OP1～OP3.
+- `stopWheel` 只有底圖、圖層、圖例三個面板讀取.各面板所讀取之鍵須與 JSDoc、README 之 API 表所列者相同,由 UP4 逐面板比對.
+- 測試:〔單元〕UP1～UP4;〔瀏覽器〕OP1～OP3.
 
 ### P2 清單各列之識別
 

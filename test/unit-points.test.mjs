@@ -452,6 +452,54 @@ describe('unit-points', function() {
             }
         })
 
+        it('PL45 個別置頂置底之圓點, 自地圖移除後不留於集合之紀錄, 其後加入圖形時不逐點置頂; 隱藏期間置頂者不記錄', async function() {
+            let points = Array.from({ length: 200 }, (v, i) => [22 + i / 1000, 121])
+            //setsOf, 執行f期間加入該圖層之各個Set, 即集合內部之紀錄
+            let setsOf = (layer, f) => {
+                let r = []
+                let proto = Set.prototype
+                let { add } = proto
+                proto.add = function(v) {
+                    if (v === layer) r.push(this)
+                    return add.call(this, v)
+                }
+                try {
+                    f()
+                }
+                finally {
+                    proto.add = add
+                }
+                return r
+            }
+            let P = (opt) => opt.pointSets[0].points
+            for (let act of ['bringToFront', 'bringToBack']) {
+                for (let [name, remove, n] of [
+                    ['刪去末點', (opt) => P(opt).splice(199, 1), 199],
+                    ['改為無效座標', (opt) => P(opt).splice(199, 1, { latLng: null }), 199],
+                    ['改為圖標', (opt) => P(opt).splice(199, 1, { latLng: points[199], type: 'icon' }), 199],
+                    ['使用端自地圖移除', () => x.at(points[199]).remove(), 199],
+                    ['隱藏該組', (opt) => x.vm.$set(opt.pointSets[0], 'visible', false), 0],
+                    ['移除該組', (opt) => opt.pointSets.splice(0, 1), 0],
+                ]) {
+                    x = await u.open({ pointSets: [{ points: [...points] }], polylineSets: [{ visible: false, latLngs: [A, B] }] })
+                    let l = x.at(points[199])
+                    let olds = setsOf(l, () => l[act]())
+                    assert.deepEqual(olds.map((v) => v.has(l)), [true], '前提: 已記錄')
+                    await x.set(remove)
+                    assert.deepEqual(olds.map((v) => v.size), [0], `${act}, ${name}`)
+                    if (n === 0) {
+                        assert.deepEqual(setsOf(l, () => l[act]()).filter((v) => v.has(l)).length, 0, `${act}, ${name}: 未顯示時`)
+                    }
+                    let r = await count(() => x.set((opt) => {
+                        opt.polylineSets[0].visible = true
+                    }))
+                    assert.ok(r.bringToFront <= 1, `${act}, ${name}: 置頂 ${r.bringToFront} 次`)
+                    assert.deepEqual(names(), ['polyline', ...points.slice(0, n).map((v) => v[0])], `${act}, ${name}`)
+                    x.close()
+                }
+            }
+        })
+
     })
 
     describe('提示與彈窗', function() {

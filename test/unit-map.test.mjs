@@ -2,6 +2,8 @@
 //  父層給opt之各種方式: 父層資料、凍結或唯讀者、模板內之物件字面值(每次重繪皆為新物件)
 //  真滑鼠、畫面與實際載入之網址由e2e-opts.test.mjs之OV15、OV16、OP8、OP9、ON13、OB7驗證
 import assert from 'assert/strict'
+import v8 from 'v8'
+import vm from 'vm'
 import * as setOpts from '../src/js/setOpts.mjs'
 import { initUnitMap } from './tools/unitMap.mjs'
 
@@ -172,18 +174,21 @@ describe('unit-map', function() {
             assert.deepEqual(at(), [...C2, 9])
         })
 
-        it('UW6 canWrite: 唯讀之鍵(含繼承者)、沒有寫入函數之存取器、凍結或不可擴充而無此鍵者、readonly 所得者為 false, 且與實際寫入是否拋錯一致', function() {
+        it('UW6 canWrite: 唯讀之鍵(含繼承者)、沒有寫入函數之存取器、不可擴充而無此鍵者為 false, 且與實際寫入是否拋錯一致; 凍結者、readonly 所得者一律為 false', function() {
             let { canWrite } = setOpts
             let def = (d, o = {}) => Object.defineProperty(o, 'a', d)
             let get = () => 1
             let set = () => {}
-            for (let [name, o, want] of [
+            //bWrite, 直接寫入是否不拋錯; 凍結而有寫入函數者不拋錯
+            for (let [name, o, want, bWrite = want] of [
                 ['一般', { a: 1 }, true], ['未宣告', {}, true], ['無原型', Object.create(null), true],
                 ['密封而有此鍵', Object.seal({ a: 1 }), true], ['密封而無此鍵', Object.seal({}), false], ['不可擴充而有此鍵', Object.preventExtensions({ a: 1 }), true], ['不可擴充而無此鍵', Object.preventExtensions({}), false],
                 ['凍結', Object.freeze({ a: 1 }), false], ['唯讀', def({ value: 1 }), false], ['可寫', def({ value: 1, writable: true }), true],
-                ['只有讀取函數', def({ get }), false], ['有寫入函數', def({ get, set }), true], ['凍結而有寫入函數', Object.freeze(def({ get, set })), true],
+                ['只有讀取函數', def({ get }), false], ['有寫入函數', def({ get, set }), true], ['凍結而有寫入函數', Object.freeze(def({ get, set })), false, true],
+                ['密封而有寫入函數, 另有可寫之鍵', Object.seal(def({ get, set }, { b: 1 })), true], ['密封而只有存取器, 與凍結無從分辨', Object.seal(def({ get, set })), false, true],
                 ['繼承唯讀', Object.create(def({ value: 1 })), false], ['繼承只有讀取函數', Object.create(def({ get })), false], ['繼承有寫入函數', Object.create(def({ get, set })), true], ['繼承可寫', Object.create({ a: 1 }), true],
-                ['不可擴充而繼承可寫', Object.preventExtensions(Object.create({ a: 1 })), false], ['不可擴充而繼承有寫入函數', Object.preventExtensions(Object.create(def({ get, set }))), true],
+                ['不可擴充而繼承可寫', Object.preventExtensions(Object.create({ a: 1 })), false], ['不可擴充而繼承有寫入函數, 另有可寫之鍵', Object.preventExtensions(Object.assign(Object.create(def({ get, set })), { b: 1 })), true],
+                ['不可擴充而沒有自有鍵, 與凍結無從分辨', Object.preventExtensions(Object.create(def({ get, set }))), false, true], ['凍結而繼承有寫入函數', Object.freeze(Object.assign(Object.create(def({ get, set })), { b: 1 })), false, true],
                 ['自有者可寫而繼承唯讀', def({ value: 1, writable: true }, Object.create(def({ value: 1 }))), true],
             ]) {
                 assert.equal(canWrite(o, 'a'), want, name)
@@ -194,9 +199,27 @@ describe('unit-map', function() {
                 catch (err) {
                     b = false
                 }
-                assert.equal(b, want, `${name}: 實際寫入`)
+                assert.equal(b, bWrite, `${name}: 實際寫入`)
             }
             assert.equal(canWrite(readonly({ a: 1 }), 'a'), false, 'readonly')
+        })
+
+        it('UW9 經 Vue 轉為響應式後才凍結之 opt: 移動地圖後不寫回亦不拋錯, 地圖停在使用者移至之處, 其後給予不同者才移動; 只密封者照常寫回', async function() {
+            for (let [name, lock, want] of [['凍結', Object.freeze, [...C0, 7]], ['密封', Object.seal, [...C1, 9]]]) {
+                x = await u.open({ center: [...C0], zoom: 7 })
+                let { opt } = x.vm
+                lock(opt)
+                assert.deepEqual(['center', 'zoom'].map((key) => typeof Object.getOwnPropertyDescriptor(opt, key).set), ['function', 'function'], '前提: 仍有寫入函數')
+                await pan(C1, 9)
+                assert.deepEqual([...opt.center.map((v) => Math.round(v * 100) / 100), opt.zoom], want, name)
+                assert.deepEqual(at(), [...C1, 9], name)
+                await x.set((v, parent) => {
+                    parent.opt = { center: [...C2], zoom: 8, panelBaseMaps: { baseMaps: [] } }
+                })
+                assert.deepEqual(at(), [...C2, 8], `${name}: 換成不同之 opt`)
+                assert.deepEqual(warns, [], name)
+                x.close()
+            }
         })
 
         it('UW7 center、zoom 未給、為 null 或無效者各取預設 [23.5, 121.1] 與 7', async function() {
@@ -475,6 +498,10 @@ describe('unit-map', function() {
             x.m.toggleItem(x.m.items[1])
             await x.flush()
             assert.deepEqual([rows(), inner()], ['1,0,B1', '1,0,B1'], '不是物件者依位置')
+            await x.set((opt) => {
+                opt.polylineSets[2].title = 'C'
+            })
+            assert.deepEqual([rows(), inner()], ['1,0,C1', '1,0,C1'], '不是物件者依位置, 改動他組而重建後')
             x.close()
 
             //opt凍結者Vue不走訪其內, 該組維持原樣
@@ -490,6 +517,52 @@ describe('unit-map', function() {
             x.vm.opt = give()
             await x.flush()
             assert.deepEqual([rows(), inner()], ['轉1', '轉1'], '其後可寫入')
+        })
+
+        it('UI7 經 Vue 轉為響應式後才凍結之組: 切換後其 visible 不變, 面板與圖層照切換後之顯隱, 其前之組增減後仍屬該組, 六型相同', async function() {
+            for (let type of types) {
+                x = await u.open({ [type]: ABC() })
+                let view = () => [x.m.items, x.m[type]].map((list) => list.map((v) => `${v.title || v.name}${v.visible ? 1 : 0}`).join())
+                let ice = Object.freeze(x.vm.opt[type][1])
+                assert.equal(typeof Object.getOwnPropertyDescriptor(ice, 'visible').set, 'function', '前提: 仍有寫入函數')
+                x.m.toggleItem(x.m.items[1])
+                await x.flush()
+                assert.deepEqual([ice.visible, ...view()], [true, 'A1,B0,C1', 'A1,B0,C1'], type)
+                await x.set((opt) => opt[type].splice(0, 1))
+                assert.deepEqual([ice.visible, ...view()], [true, 'B0,C1', 'B0,C1'], `${type}: 刪去前一組`)
+                x.close()
+            }
+        })
+
+        it('UI8 不可寫入之組: 自清單移出後再放回者維持切換後之顯隱; 反覆切換後移出者不留於元件內, 回收記憶體後皆已釋放', async function() {
+            x = await u.open({ polylineSets: [S('A')] })
+            //run, 加入凍結之組, 切換後移出, 只交回其弱參考
+            let run = async (title, bBack) => {
+                let ice = Object.freeze({ title, latLngs: [C0, C1] })
+                await x.set((opt) => opt.polylineSets.push(ice))
+                x.m.toggleItem(x.m.items[1])
+                await x.flush()
+                assert.equal(show(), 'A1,' + title + '0')
+                await x.set((opt) => opt.polylineSets.pop())
+                if (bBack) {
+                    await x.set((opt) => opt.polylineSets.push(ice))
+                    assert.equal(show(), 'A1,' + title + '0', '放回')
+                    await x.set((opt) => opt.polylineSets.pop())
+                }
+                return new WeakRef(ice)
+            }
+            let show = () => x.m.items.map((v) => `${v.name}${v.visible ? 1 : 0}`).join()
+            let refs = []
+            for (let i = 0; i < 20; i++) {
+                refs.push(await run(`凍${i}`, i === 0))
+            }
+            v8.setFlagsFromString('--expose-gc')
+            let gc = vm.runInNewContext('gc')
+            for (let i = 0; i < 3; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 0)) //弱參考於取得之該輪內不釋放
+                gc()
+            }
+            assert.deepEqual(refs.map((v, k) => (v.deref() ? k : null)).filter((k) => k !== null), [])
         })
 
         it('UI4 modifyItemsVisible 之函數內改變資料: 其後各列仍對應至所見之該組, 已不在者不動作', async function() {

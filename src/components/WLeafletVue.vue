@@ -619,8 +619,14 @@ function isText(v) {
 }
 
 
+//無法寫回visible之組, 其顯隱所存之對照表與鍵: 鍵為該元素, 其前之組增減者仍為同一元素, 為弱參考而使自清單移出者不留存; 不是物件者無從分辨, 鍵為其索引
+function pickVisibles({ kpObj, kpInd }, set, k) {
+    return isobj(set) ? [kpObj, set] : [kpInd, k]
+}
+
+
 /**
- * @vue-prop {Object} opt 輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給；顏色之鍵只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色；網址之鍵(底圖與影像之url、各圖標來源)去除頭尾空白後使用，只有空白者視為無效
+ * @vue-prop {Object} opt 輸入資料設定物件，各鍵未給、給null或給無效值時皆取預設而不拋錯，數字鍵可給數字字串(NaN、Infinity、十六進位等寫法無效)；各層設定須為一般物件，類別實例視為未給，惟點集合之points內各點為類別實例者，採用其自有欄位(繼承之鍵不讀取)；顏色之鍵只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色；網址之鍵(底圖與影像之url、各圖標來源)去除頭尾空白後使用，只有空白者視為無效
  * @vue-prop {Array} [opt.center=[23.5, 121.1]] 輸入地圖顯示中點陣列，陣列為WGS84[緯度,經度]，緯度須介於-90至90，無效則取預設，使用者移動地圖後之中心會寫回此鍵；opt不可寫入(如凍結)者不寫回亦不拋錯，地圖停在使用者移至之處，其後給予與上次不同之中心才移動，預設[23.5, 121.1]
  * @vue-prop {Number} [opt.zoom=7] 輸入地圖顯示層級整數，可用範圍為1~18，超出範圍則取邊界值，非正整數則取預設，使用者縮放後之層級會寫回此鍵，opt不可寫入者同center，預設7
  * @vue-prop {String} [opt.panelBackgroundColor='rgba(255,255,255,0.95)'] 輸入各顯示資訊區背景顏色字串，未給、不是字串或只有空白者取預設，其他文字原樣採用而不檢查是否為有效之顏色，預設'rgba(255,255,255,0.95)'
@@ -676,6 +682,7 @@ function isText(v) {
  * @vue-prop {Number} [opt.panelLegends.maxWidth=300] 輸入圖例區最大寬度數字，須大於等於0，單位px，預設300
  * @vue-prop {Number} [opt.panelLegends.height=null] 輸入圖例區高度數字，須大於等於0，單位px，預設null
  * @vue-prop {Number} [opt.panelLegends.maxHeight=null] 輸入圖例區最大高度數字，須大於等於0，單位px，預設null
+ * @vue-prop {Boolean} [opt.panelLegends.stopWheel=false] 輸入圖例區當過高出現垂直捲軸時，是否可接收捲軸布林值，預設false
  * @vue-prop {Array} [opt.pointSets=[]] 輸入點集合陣列，各元素為物件，預設[]
  * @vue-prop {String} [opt.pointSets[i].title=''] 輸入第i個點集合的標題字串，預設為''
  * @vue-prop {String} [opt.pointSets[i].msg=''] 輸入第i個點集合的說明字串，預設為''
@@ -1446,15 +1453,14 @@ export default {
             let vo = this
 
             //opt該型各組之顯隱; 無法寫回者以內部之值為準, 只於同一份清單之同一元素沿用, 清單或元素已換者取新資料之預設
-            //鍵為該元素, 其前之組增減者仍為同一元素; 不是物件者無從分辨, 鍵為其索引
             let sets = getSets(vo.opt, type)
             if (get(vo.visibles, [type, 'sets']) !== sets) {
-                vo.visibles[type] = { sets, kp: new Map() }
+                vo.visibles[type] = { sets, kpObj: new WeakMap(), kpInd: new Map() }
             }
-            let kp = vo.visibles[type].kp
 
             return map(sets, (v, k) => {
-                let r = isWritable(v) ? undefined : kp.get(isobj(v) ? v : k)
+                let [kp, key] = pickVisibles(vo.visibles[type], v, k)
+                let r = isWritable(v) ? undefined : kp.get(key)
                 return r && r.set === v ? r.visible : readSetBase(type, v).visible
             })
         },
@@ -1673,7 +1679,8 @@ export default {
             //對外部opt該筆之visible做同步, 否則外部變更數據時會傳入原本的visible造成操作問題; 未宣告visible者須用$set才能使外部得知; 無法寫回者(不是物件、類別實例、凍結者)存於內部
             let setOpt = getSets(vo.opt, type)[k]
             if (!isWritable(setOpt)) {
-                vo.visibles[type].kp.set(isobj(setOpt) ? setOpt : k, { set: setOpt, visible: b })
+                let [kp, key] = pickVisibles(vo.visibles[type], setOpt, k)
+                kp.set(key, { set: setOpt, visible: b })
             }
             else if (!has(setOpt, 'visible') || setOpt.visible !== b) {
                 vo.$set(setOpt, 'visible', b)

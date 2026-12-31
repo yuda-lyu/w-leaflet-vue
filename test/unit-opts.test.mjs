@@ -1,6 +1,7 @@
 //unit: 設定、資料集合與面板之讀取(規則帳本 rulebook_data.md), 對src/js內之純函數
 //判準: 數字字串有效; null、空字串、NaN、正負無限、十六進位寫法、布林、陣列、物件皆無效而取預設; 只讀自有屬性, 讀取拋錯者視為未給; 不改寫輸入
 import assert from 'assert/strict'
+import fs from 'fs'
 import cloneDeep from 'lodash-es/cloneDeep.js'
 import { descLatLng, needLatLng, toLatLng, toLatLngs } from '../src/js/latLng.mjs'
 import { isGeojson, isNoneGeojson } from '../src/js/geojsonCheck.mjs'
@@ -126,6 +127,25 @@ describe('unit-opts', function() {
             let useItems = ['lat']
             assert.notEqual(read('panelLabels', 'useItems')({ useItems }), useItems)
             assert.notEqual(read('panelLabels', 'useItems')({}), read('panelLabels', 'useItems')({}))
+        })
+
+        it('UP4 七個面板所讀取之鍵, 與主元件之 JSDoc 及 README 之 API 表所列者相同', function() {
+            let text = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+            let doc = text('src/components/WLeafletVue.vue').split('\n').filter((v) => v.includes('@vue-prop')).map((v) => v.split(/[=\]]/)[0])
+            let api = text('README.md').split('\n').find((v) => v.startsWith('| WLeafletVue |'))
+            for (let panel of Object.keys(bases)) {
+                let keys = new Set()
+                let note = (o, key) => {
+                    keys.add(key)
+                    return undefined
+                }
+                readPanel({ [panel]: new Proxy({}, { getOwnPropertyDescriptor: note }) }, panel)
+                let want = [...keys].filter((key) => typeof key === 'string' && key !== 'debug').sort() //debug為讀取器自身之鍵, 本元件未提供
+                let pick = (list) => list.map((v) => v.split(`[opt.${panel}.`)[1]).filter((v) => v && !v.startsWith('baseMaps')).map((v) => v.trim()).sort()
+                assert.ok(want.includes('show') && want.includes('position'), `前提: ${panel} 之鍵 ${want.join()}`)
+                assert.deepEqual(pick(doc), want, `JSDoc 之 ${panel}`)
+                assert.deepEqual(pick(api.split(']').filter((v) => v.includes(`[opt.${panel}.`))), want, `README 之 ${panel}`)
+            }
         })
 
     })
@@ -279,6 +299,25 @@ describe('unit-opts', function() {
             assert.deepEqual(normPoint('p', ['24', 121, 7], def).point, { id: 'p', latLng: ['24', 121], type: 'circle', title: '', msg: '', useLatLng: [24, 121] })
             assert.deepEqual([normPoint('p', [24], def).skip, normPoint('p', [], def).skip], [true, false])
             for (let v of [null, undefined, 5, 'abc', true]) assert.deepEqual(normPoint('p', v, def), { point: { id: 'p', type: 'circle', title: '', msg: '', useLatLng: null }, skip: false, icon: null, style: { radius: 11, fillColor: 'c2', fillOpacity: 1, color: 'c1', weight: 4 } }, show(v))
+        })
+
+        it('UN8 類別實例: 點採用其自有欄位, 繼承之鍵與存取器不讀取; 集合視為未給', function() {
+            class Point {
+                constructor() {
+                    this.latLng = [23, 121]
+                    this.title = '甲'
+                }
+
+                get msg() {
+                    return '乙'
+                }
+            }
+            Point.prototype.size = 99
+            let def = normPointSet({}).def
+            let r = normPoint('p', new Point(), def)
+            assert.deepEqual([r.point.useLatLng, r.point.title, r.point.msg, r.style.radius, r.skip], [[23, 121], '甲', '', def.size, false])
+            let set = normPointSet(new Opt('points', [[23, 121]]))
+            assert.deepEqual([set.points, set.base.title], [[], ''])
         })
 
         it('UN7 點之 title、msg 與集合同一讀法; id 為非空字串或有限數, 其餘用預設編號, 點與集合皆同; 圖標之 zIndexOffset 為有限數', function() {
